@@ -6,7 +6,7 @@ A portrait-first Android drawing studio with its own BIRIRI AMOLED visual identi
 
 - Native Android Activity and View architecture.
 - AMOLED black workspace, deep-purple panels, violet accents, and an immersive portrait layout.
-- Local project gallery: create, open, rename, delete, and keep separate projects on-device.
+- Local project gallery: create, open, rename, delete, and keep separate projects on-device, with real canvas thumbnails.
 - Canvas presets: portrait, square, story, and landscape.
 - Import photos as embedded raster layers; imported images remain inside the project.
 - Eyedropper samples visible merged colors.
