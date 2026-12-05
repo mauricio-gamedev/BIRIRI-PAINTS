@@ -120,7 +120,21 @@ BIRIRI adaptation:
 - Add audio only after frame editing and export are reliable.
 - Provide beginner-friendly presets for common animation tasks rather than forcing users to configure every parameter.
 
-## Current implementation status in this branch
+## BIRIRI editor shell expansion (0.4.0)
+
+The 0.3 editor placed its entire tool strip, brush controls, palette, zoom, layer status, save, and export actions in one combined screen. This was too dense and reduced the usable drawing area. The 0.4 shell separates those responsibilities:
+
+- A compact top bar holds project navigation, project name, zoom reset, undo/redo, and the overflow menu.
+- A persistent vertical rail holds only implemented drawing tools: brush, eraser, line, rectangle, ellipse, eyedropper, and fill.
+- The canvas occupies the central workspace and remains the largest element.
+- A bottom action bar opens brush properties, colors, layers, image import, save, and export.
+- Brush properties and the color palette open as separate contextual docks; neither occupies the workspace until requested.
+- The layer manager remains a dedicated panel/dialog with layer operations rather than being mixed into the brush controls.
+- The editor retains BIRIRI's black/deep-purple/violet design and does not reuse ibisPaint's UI artwork or brand assets.
+
+The 0.4 shell changes navigation and control hierarchy only. It does not claim that missing tools such as lasso, transform, smudge, blur, text, or animation have been implemented.
+
+## Current implementation status in 0.4.0
 
 ### Implemented in the current rebuild
 - Native Android Activity and View-based editor; no Compose runtime in the startup path.
@@ -163,3 +177,35 @@ BIRIRI adaptation:
 - Animation features: https://ibispaint.com/newFeature.jsp?lang=pt
 
 This document is a product analysis and implementation map, not a statement that BIRIRI PAINTS currently contains every reference feature.
+
+
+## BIRIRI workflow expansion (0.5.0)
+
+The 0.5.0 milestone builds on the 0.4 editor shell instead of replacing it.
+
+### Layers and compositing workflow
+- The layer stack now uses a compact thumbnail list with clear active-layer highlighting.
+- Visibility, lock state, layer type, opacity, and blend mode are surfaced directly in the stack.
+- Rows can be reordered by dragging their handle. Duplicate, rename, delete, blend mode, and transparent PNG export are available through contextual actions.
+- The layer budget remains eight for the 6 GB target device. This is intentionally conservative until memory profiling supports a larger document budget.
+- Image layers can be imported as semi-transparent locked tracing references or as ordinary editable raster layers.
+- An extracted line-art image creates a transparent ink layer and an empty color layer underneath; the color layer is selected after import.
+
+### Image trace extraction
+- Users can import a photograph or sketch and select "Extract line art".
+- Black point, white point, and midpoint controls map luminance into transparent ink alpha.
+- White paper becomes transparent while darker lines remain as BIRIRI ink, allowing recoloring below the extracted line art.
+- The original source image is not modified. The extracted result is embedded in the native project.
+- Exporting an individual raster layer produces a transparent PNG, separate from the flattened canvas export.
+
+### Brush library and stroke response
+- Original built-in presets now include Pen, Soft Dip Pen, Pencil, Felt Tip, Marker, and Airbrush.
+- Each committed stroke stores its brush kind and settings.
+- Fast-stroke correction is a separate control from the constant stabilizer. The drawing engine applies a speed-sensitive low-pass correction during input instead of adding a fixed artificial wait.
+- The fast correction setting defaults to a restrained value and remains independently adjustable.
+
+### File compatibility and validation
+- Project format advances to version 4 to store fast-stroke correction with each stroke.
+- Versions 1–3 remain readable; old strokes receive the default correction value when loaded.
+- APK version advances to 0.5.0 / versionCode 5. Application ID and persistent signing identity remain unchanged.
+- Automated validation covers JVM logic and APK assembly. Physical-device testing on the Galaxy S21 FE remains required before calling the update fully verified.
