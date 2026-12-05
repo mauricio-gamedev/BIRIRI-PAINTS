@@ -133,6 +133,8 @@ class DrawingSurfaceView(
     private var activePoints: MutableList<StrokePoint>? = null
     private var activeSettings: BrushSettings? = null
     private var activeTool: Tool? = null
+    private var activeSelectionSnapshotId: Int = 0
+    private var activeSelectionPreviewMask: Bitmap? = null
     private var activePointerId: Int = MotionEvent.INVALID_POINTER_ID
     private var inViewportGesture = false
 
@@ -239,7 +241,13 @@ class DrawingSurfaceView(
                     targetBounds.right, targetBounds.bottom, layerPaint
                 )
                 canvas.drawBitmap(bitmap, null, targetBounds, null)
-                drawStroke(canvas, InkStroke(points, settings, tool))
+                val activeStroke = InkStroke(points, settings, tool, activeSelectionSnapshotId)
+                val previewMask = activeSelectionPreviewMask
+                if (activeSelectionSnapshotId > 0 && previewMask != null) {
+                    drawStrokeWithSelection(canvas, activeStroke, previewMask)
+                } else {
+                    drawStroke(canvas, activeStroke)
+                }
                 canvas.restoreToCount(saveLayer)
             } else {
                 canvas.drawBitmap(bitmap, null, targetBounds, layerPaint)
@@ -282,10 +290,23 @@ class DrawingSurfaceView(
                     val supportedSelectionTool = selectedTool == Tool.BRUSH || selectedTool == Tool.ERASER
                     if (!layer.isSelectionLayer || supportedSelectionTool) {
                         if (!layer.locked) {
-                        activePoints = mutableListOf()
-                        activeSettings = brushSettingsFor(layer)
-                        activeTool = selectedTool
-                        appendPoint(point.first, point.second, event.pressure, event.eventTime)
+                            val snapshotId = if (layer.isSelectionLayer) {
+                                0
+                            } else {
+                                createSelectionSnapshotForNextStroke()
+                            }
+                            if (snapshotId >= 0) {
+                                activeSelectionSnapshotId = snapshotId
+                                activeSelectionPreviewMask = if (snapshotId > 0) {
+                                    layers.firstOrNull { it.isSelectionLayer }?.let { layerBitmap(it) }
+                                } else {
+                                    null
+                                }
+                                activePoints = mutableListOf()
+                                activeSettings = brushSettingsFor(layer)
+                                activeTool = selectedTool
+                                appendPoint(point.first, point.second, event.pressure, event.eventTime)
+                            }
                         }
                     }
                 }
@@ -297,6 +318,8 @@ class DrawingSurfaceView(
                 activePoints = null
                 activeSettings = null
                 activeTool = null
+                activeSelectionSnapshotId = 0
+                activeSelectionPreviewMask = null
                 activePointerId = MotionEvent.INVALID_POINTER_ID
                 inViewportGesture = true
                 previousGestureDistance = pointerDistance(event)
@@ -373,6 +396,8 @@ class DrawingSurfaceView(
                 activePoints = null
                 activeSettings = null
                 activeTool = null
+                activeSelectionSnapshotId = 0
+                activeSelectionPreviewMask = null
                 activePointerId = MotionEvent.INVALID_POINTER_ID
                 inViewportGesture = false
                 parent?.requestDisallowInterceptTouchEvent(false)
@@ -1600,14 +1625,12 @@ class DrawingSurfaceView(
                 selectionOutlineDirty = true
                 lastSelectionSnapshotRevision = -1
             }
-            val snapshotId = if (layer.isSelectionLayer) 0 else createSelectionSnapshotForNextStroke()
-            if (snapshotId < 0) {
-                activePoints = null
-                activeSettings = null
-                activeTool = null
-                return
-            }
-            val stroke = InkStroke(points.toList(), storedSettings, tool, snapshotId)
+            val stroke = InkStroke(
+                points.toList(),
+                storedSettings,
+                tool,
+                if (layer.isSelectionLayer) 0 else activeSelectionSnapshotId
+            )
             layer.strokes.add(stroke)
             layer.cacheDirty = true
             undoHistory.add(HistoryEntry.StrokeAdded(layer.id, stroke))
@@ -1617,6 +1640,8 @@ class DrawingSurfaceView(
         activePoints = null
         activeSettings = null
         activeTool = null
+        activeSelectionSnapshotId = 0
+        activeSelectionPreviewMask = null
     }
 
     private fun drawStroke(canvas: Canvas, stroke: InkStroke) {
