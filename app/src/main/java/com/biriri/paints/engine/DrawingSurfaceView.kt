@@ -1308,20 +1308,6 @@ class DrawingSurfaceView(
 
         return try {
             val mask = layerBitmap(selectionLayer)
-            // A fully erased mask means there is no active selection; normal
-            // drawing should remain unrestricted rather than becoming invisible.
-            val sampleWidth = min(canvasWidth, 256)
-            val sampleHeight = min(canvasHeight, 256)
-            val sample = Bitmap.createScaledBitmap(mask, sampleWidth, sampleHeight, false)
-            val samplePixels = IntArray(sampleWidth * sampleHeight)
-            sample.getPixels(samplePixels, 0, sampleWidth, 0, 0, sampleWidth, sampleHeight)
-            sample.recycle()
-            if (samplePixels.none { android.graphics.Color.alpha(it) > 0 }) {
-                currentSelectionSnapshotId = 0
-                lastSelectionSnapshotRevision = selectionMaskRevision
-                return 0
-            }
-
             val output = ByteArrayOutputStream()
             if (!mask.compress(Bitmap.CompressFormat.PNG, 100, output)) return -1
             val bytes = output.toByteArray()
@@ -1442,7 +1428,7 @@ class DrawingSurfaceView(
         if (!selectionOutlineDirty && cached != null) return cached
 
         val source = layerBitmap(layer)
-        val sampleStep = 4
+        val sampleStep = 2
         val sampleWidth = max(1, (canvasWidth + sampleStep - 1) / sampleStep)
         val sampleHeight = max(1, (canvasHeight + sampleStep - 1) / sampleStep)
         val preview = if (source.width == sampleWidth && source.height == sampleHeight) {
