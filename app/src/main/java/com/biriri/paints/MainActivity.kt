@@ -752,6 +752,16 @@ class MainActivity : Activity() {
     }
 
     private fun toggleEditorDock(section: String) {
+        val activeLayerIsSelection = drawingSurface?.layerInfo()
+            ?.firstOrNull { it.isCurrent }?.isSelectionLayer == true
+        if (section == "COLOR" && activeLayerIsSelection) {
+            Toast.makeText(
+                this,
+                "A Camada de Seleção usa uma máscara azul, não uma cor de desenho.",
+                Toast.LENGTH_LONG
+            ).show()
+            return
+        }
         val container = editorDockContainer ?: return
         val body = editorDockBody ?: return
         if (activeEditorDock == section && container.visibility == View.VISIBLE) {
