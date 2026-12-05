@@ -448,8 +448,17 @@ class DrawingSurfaceView(
 
             val seedIndex = y * canvasWidth + x
             val target = pixels[seedIndex]
-            val fillColor = brushSettings.colorArgb
-            if (isColorSimilar(target, fillColor, 5)) return false
+            val brushColor = brushSettings.colorArgb
+            val fillAlpha = (
+                android.graphics.Color.alpha(brushColor) * brushSettings.opacity
+                ).toInt().coerceIn(0, 255)
+            val fillColor = android.graphics.Color.argb(
+                fillAlpha,
+                android.graphics.Color.red(brushColor),
+                android.graphics.Color.green(brushColor),
+                android.graphics.Color.blue(brushColor)
+            )
+            if (fillAlpha == 0 || isColorSimilar(target, fillColor, 5)) return false
 
             // 0 = unseen, 1 = inside region, 2 = tested and outside.
             val visited = ByteArray(pixelCount)
