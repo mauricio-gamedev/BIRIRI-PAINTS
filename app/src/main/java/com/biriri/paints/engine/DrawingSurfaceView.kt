@@ -1281,19 +1281,39 @@ class DrawingSurfaceView(
         }
         if (selectionSnapshots.size >= MAX_SELECTION_SNAPSHOTS) return -1
 
-        val mask = layerBitmap(selectionLayer)
-        val output = ByteArrayOutputStream()
-        if (!mask.compress(Bitmap.CompressFormat.PNG, 100, output)) return -1
-        val bytes = output.toByteArray()
-        if (bytes.isEmpty() || bytes.size > MAX_SELECTION_SNAPSHOT_BYTES) return -1
-        val storedBytes = selectionSnapshots.values.sumOf { it.size.toLong() }
-        if (storedBytes + bytes.size > MAX_SELECTION_SNAPSHOT_TOTAL_BYTES) return -1
+        return try {
+            val mask = layerBitmap(selectionLayer)
+            // A fully erased mask means there is no active selection; normal
+            // drawing should remain unrestricted rather than becoming invisible.
+            val sampleWidth = min(canvasWidth, 256)
+            val sampleHeight = min(canvasHeight, 256)
+            val sample = Bitmap.createScaledBitmap(mask, sampleWidth, sampleHeight, false)
+            val samplePixels = IntArray(sampleWidth * sampleHeight)
+            sample.getPixels(samplePixels, 0, sampleWidth, 0, 0, sampleWidth, sampleHeight)
+            sample.recycle()
+            if (samplePixels.none { android.graphics.Color.alpha(it) > 0 }) {
+                currentSelectionSnapshotId = 0
+                lastSelectionSnapshotRevision = selectionMaskRevision
+                return 0
+            }
 
-        val snapshotId = nextSelectionSnapshotId++
-        selectionSnapshots[snapshotId] = bytes
-        currentSelectionSnapshotId = snapshotId
-        lastSelectionSnapshotRevision = selectionMaskRevision
-        return snapshotId
+            val output = ByteArrayOutputStream()
+            if (!mask.compress(Bitmap.CompressFormat.PNG, 100, output)) return -1
+            val bytes = output.toByteArray()
+            if (bytes.isEmpty() || bytes.size > MAX_SELECTION_SNAPSHOT_BYTES) return -1
+            val storedBytes = selectionSnapshots.values.sumOf { it.size.toLong() }
+            if (storedBytes + bytes.size > MAX_SELECTION_SNAPSHOT_TOTAL_BYTES) return -1
+
+            val snapshotId = nextSelectionSnapshotId++
+            selectionSnapshots[snapshotId] = bytes
+            currentSelectionSnapshotId = snapshotId
+            lastSelectionSnapshotRevision = selectionMaskRevision
+            snapshotId
+        } catch (_: OutOfMemoryError) {
+            -1
+        } catch (_: Exception) {
+            -1
+        }
     }
 
     /**
