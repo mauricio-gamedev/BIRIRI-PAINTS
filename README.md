@@ -12,7 +12,7 @@ A portrait-first Android drawing studio with its own BIRIRI AMOLED visual identi
 - Eyedropper samples visible merged colors.
 - Document-coordinate drawing with two-finger pinch zoom and pan.
 - Pen, Pencil, Marker, Brush, Eraser, Line, Rectangle, Ellipse, Eyedropper, and contiguous Fill.
-- Brush size, opacity, stabilizer, pressure toggle, and custom hex colors.
+- Brush size, opacity, stabilizer, pressure toggle, and a color selector with HSB, alpha, and HEX controls.
 - Editable layers: add, select, duplicate, delete, rename, reorder, show/hide, lock, opacity, and Normal/Multiply/Screen/Add blending.
 - Per-layer raster caching, global undo/redo across strokes and layer creation, and a bounded layer count for phone memory.
 - Versioned local project format, automatic save on pause, and PNG export through Android's file picker.
