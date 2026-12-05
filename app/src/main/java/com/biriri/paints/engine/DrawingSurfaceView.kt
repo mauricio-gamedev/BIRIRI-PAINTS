@@ -493,7 +493,7 @@ class DrawingSurfaceView(
             val compositeCanvas = Canvas(mergedBitmap)
             compositeCanvas.drawColor(paperColorArgb)
             layers.forEach { layer ->
-                if (!layer.visible || layer.opacity <= 0f) return@forEach
+                if (layer.isSelectionLayer || !layer.visible || layer.opacity <= 0f) return@forEach
                 configureLayerPaint(layer)
                 compositeCanvas.drawBitmap(
                     layerBitmap(layer),
@@ -786,7 +786,9 @@ class DrawingSurfaceView(
     }
 
     fun toggleLayerLock(id: Int) {
-        layers.firstOrNull { it.id == id }?.let { it.locked = !it.locked }
+        val layer = layers.firstOrNull { it.id == id } ?: return
+        if (layer.isSelectionLayer) return
+        layer.locked = !layer.locked
         invalidate()
         notifyDocumentChanged()
     }
@@ -798,7 +800,9 @@ class DrawingSurfaceView(
     }
 
     fun setLayerBlendMode(id: Int, mode: LayerBlendMode) {
-        layers.firstOrNull { it.id == id }?.blendMode = mode
+        val layer = layers.firstOrNull { it.id == id } ?: return
+        if (layer.isSelectionLayer) return
+        layer.blendMode = mode
         invalidate()
         notifyDocumentChanged()
     }
@@ -843,13 +847,46 @@ class DrawingSurfaceView(
             val height = canvasHeight * scale
             val left = (sizePx - width) / 2f
             val top = (sizePx - height) / 2f
-            val paint = Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG).apply {
-                alpha = (layer.opacity * 255f).toInt().coerceIn(0, 255)
+            if (layer.isSelectionLayer) {
+                val cell = (sizePx / 6f).coerceAtLeast(2f)
+                var row = 0
+                var y = 0f
+                while (y < sizePx) {
+                    var x = 0f
+                    var column = 0
+                    while (x < sizePx) {
+                        if ((row + column) % 2 == 0) {
+                            val checker = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                                color = 0xFFFFF5F8.toInt()
+                            }
+                            output.drawRect(x, y, min(sizePx.toFloat(), x + cell), min(sizePx.toFloat(), y + cell), checker)
+                        }
+                        x += cell
+                        column++
+                    }
+                    y += cell
+                    row++
+                }
+                val maskPreviewPaint = Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG).apply {
+                    alpha = (layer.opacity * 255f).toInt().coerceIn(0, 255)
+                    colorFilter = PorterDuffColorFilter(
+                        LayerColorPolicy.SELECTION_OVERLAY_BLUE,
+                        PorterDuff.Mode.SRC_IN
+                    )
+                }
+                output.drawBitmap(
+                    layerBitmap(layer), null,
+                    RectF(left, top, left + width, top + height), maskPreviewPaint
+                )
+            } else {
+                val paint = Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG).apply {
+                    alpha = (layer.opacity * 255f).toInt().coerceIn(0, 255)
+                }
+                output.drawBitmap(
+                    layerBitmap(layer), null,
+                    RectF(left, top, left + width, top + height), paint
+                )
             }
-            output.drawBitmap(
-                layerBitmap(layer), null,
-                RectF(left, top, left + width, top + height), paint
-            )
             thumbnail
         } catch (_: Exception) {
             null
@@ -858,6 +895,7 @@ class DrawingSurfaceView(
 
     fun exportLayerBitmap(id: Int): Bitmap? {
         val layer = layers.firstOrNull { it.id == id } ?: return null
+        if (layer.isSelectionLayer) return null
         return try {
             Bitmap.createBitmap(canvasWidth, canvasHeight, Bitmap.Config.ARGB_8888).also { output ->
                 val paint = Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG).apply {
@@ -1083,7 +1121,14 @@ class DrawingSurfaceView(
                 image.recycle()
             }
         }
-        layer.strokes.forEach { drawStroke(layerCanvas, it) }
+        layer.strokes.forEach { stroke ->
+            val maskStroke = if (layer.isSelectionLayer) {
+                stroke.copy(settings = stroke.settings.copy(colorArgb = LayerColorPolicy.SELECTION_MASK_WHITE))
+            } else {
+                stroke
+            }
+            drawStroke(layerCanvas, maskStroke)
+        }
         layer.cachedBitmap = bitmap
         layer.cacheDirty = false
         return bitmap
@@ -1219,7 +1264,7 @@ class DrawingSurfaceView(
         sampleCanvas.drawColor(paperColorArgb)
         sampleCanvas.translate(-x, -y)
         layers.forEach { layer ->
-            if (!layer.visible || layer.opacity <= 0f) return@forEach
+            if (layer.isSelectionLayer || !layer.visible || layer.opacity <= 0f) return@forEach
             configureLayerPaint(layer)
             sampleCanvas.drawBitmap(
                 layerBitmap(layer),
@@ -1578,7 +1623,7 @@ class DrawingSurfaceView(
         }
 
         private const val FILE_MAGIC = 0x42505054
-        private const val FILE_VERSION = 5
+        private const val FILE_VERSION = 6
         private const val MAX_LAYERS = 8
         private const val MAX_IMAGE_BYTES = 25 * 1024 * 1024
         private const val MAX_FLOOD_FILL_PIXELS = 6_000_000
