@@ -29,7 +29,7 @@ Next milestones:
 
 ## Build
 
-Open the project in Android Studio with JDK 17 and Android SDK 36. GitHub Actions runs JVM unit tests and assembles the debug APK without an emulator.
+Open the project in Android Studio with JDK 17 and Android SDK 36. GitHub Actions runs JVM unit tests and assembles the debug APK without an emulator. The CI workflow caches its development signing key privately so successive debug APK builds keep the same signing identity.
 
 ## Engineering
 
