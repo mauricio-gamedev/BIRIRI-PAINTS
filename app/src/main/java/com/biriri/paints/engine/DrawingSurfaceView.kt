@@ -59,7 +59,8 @@ class DrawingSurfaceView(
         val locked: Boolean,
         val isCurrent: Boolean,
         val blendMode: LayerBlendMode,
-        val isImageLayer: Boolean
+        val isImageLayer: Boolean,
+        val isSketchLayer: Boolean
     )
 
     private data class InkStroke(
@@ -78,7 +79,8 @@ class DrawingSurfaceView(
         val strokes: MutableList<InkStroke> = mutableListOf(),
         var imageBytes: ByteArray? = null,
         var cachedBitmap: Bitmap? = null,
-        var cacheDirty: Boolean = true
+        var cacheDirty: Boolean = true,
+        var isSketchLayer: Boolean = false
     )
 
     private sealed class HistoryEntry {
@@ -233,7 +235,7 @@ class DrawingSurfaceView(
                     val layer = currentLayer()
                     if (!layer.locked) {
                         activePoints = mutableListOf()
-                        activeSettings = brushSettings
+                        activeSettings = brushSettingsFor(layer)
                         activeTool = selectedTool
                         appendPoint(point.first, point.second, event.pressure, event.eventTime)
                     }
@@ -402,6 +404,34 @@ class DrawingSurfaceView(
         notifyDocumentChanged()
     }
 
+    fun addSketchLayer(): Boolean {
+        val existing = layers.firstOrNull { it.isSketchLayer }
+        if (existing != null) {
+            existing.visible = true
+            currentLayerId = existing.id
+            invalidate()
+            notifyDocumentChanged()
+            return true
+        }
+        if (layers.size >= MAX_LAYERS) return false
+
+        // Layers are stored bottom-to-top. Appending places the sketch overlay
+        // above all artwork while leaving manual reordering available to the user.
+        val layer = DrawingLayer(
+            id = nextLayerId++,
+            name = "Rascunho azul",
+            isSketchLayer = true
+        )
+        val insertAt = layers.size
+        layers.add(insertAt, layer)
+        currentLayerId = layer.id
+        undoHistory.add(HistoryEntry.LayerAdded(layer, insertAt))
+        redoHistory.clear()
+        invalidate()
+        notifyDocumentChanged()
+        return true
+    }
+
     fun duplicateCurrentLayer() {
         if (layers.size >= MAX_LAYERS) return
         val source = currentLayer()
@@ -413,7 +443,8 @@ class DrawingSurfaceView(
             locked = false,
             blendMode = source.blendMode,
             strokes = source.strokes.toMutableList(),
-            imageBytes = source.imageBytes?.copyOf()
+            imageBytes = source.imageBytes?.copyOf(),
+            isSketchLayer = source.isSketchLayer
         )
         val index = layers.indexOf(source)
         val insertAt = index + 1
@@ -461,7 +492,10 @@ class DrawingSurfaceView(
 
             val seedIndex = y * canvasWidth + x
             val target = pixels[seedIndex]
-            val brushColor = brushSettings.colorArgb
+            val brushColor = LayerColorPolicy.resolveColor(
+                brushSettings.colorArgb,
+                activeLayer.isSketchLayer
+            )
             val fillAlpha = (
                 android.graphics.Color.alpha(brushColor) * brushSettings.opacity
                 ).toInt().coerceIn(0, 255)
@@ -769,7 +803,8 @@ class DrawingSurfaceView(
     fun layerInfo(): List<LayerInfo> = layers.asReversed().map {
         LayerInfo(
             it.id, it.name, it.visible, it.opacity, it.locked,
-            it.id == currentLayerId, it.blendMode, it.imageBytes != null
+            it.id == currentLayerId, it.blendMode, it.imageBytes != null,
+            it.isSketchLayer
         )
     }
 
@@ -848,6 +883,7 @@ class DrawingSurfaceView(
                     out.write(imageData)
                 }
                 out.writeInt(layer.blendMode.ordinal)
+                out.writeBoolean(layer.isSketchLayer)
                 out.writeInt(layer.strokes.size)
                 layer.strokes.forEach { stroke ->
                     out.writeInt(stroke.tool.ordinal)
@@ -902,11 +938,13 @@ class DrawingSurfaceView(
                     } else {
                         LayerBlendMode.NORMAL
                     }
+                    val isSketchLayer = if (fileVersion >= 5) input.readBoolean() else false
                     val strokeCount = input.readInt().coerceIn(0, MAX_STROKES_PER_LAYER)
                     val layer = DrawingLayer(
                         id, name, visible, opacity, locked,
                         blendMode = blendMode,
-                        imageBytes = imageBytes
+                        imageBytes = imageBytes,
+                        isSketchLayer = isSketchLayer
                     )
                     repeat(strokeCount) {
                         val tool = Tool.entries.getOrElse(input.readInt()) { Tool.BRUSH }
@@ -967,7 +1005,7 @@ class DrawingSurfaceView(
         val bitmap = Bitmap.createBitmap(canvasWidth, canvasHeight, Bitmap.Config.ARGB_8888)
         val output = Canvas(bitmap)
         output.drawColor(paperColorArgb)
-        layers.filter { it.visible && it.opacity > 0f }.forEach { layer ->
+        layers.filter { it.visible && it.opacity > 0f && !it.isSketchLayer }.forEach { layer ->
             configureLayerPaint(layer)
             output.drawBitmap(
                 layerBitmap(layer),
@@ -982,6 +1020,18 @@ class DrawingSurfaceView(
 
     private fun currentLayer(): DrawingLayer =
         layers.firstOrNull { it.id == currentLayerId } ?: layers.last()
+
+    private fun brushSettingsFor(layer: DrawingLayer): BrushSettings {
+        val color = LayerColorPolicy.resolveColor(
+            selectedColor = brushSettings.colorArgb,
+            isSketchLayer = layer.isSketchLayer
+        )
+        return if (color == brushSettings.colorArgb) {
+            brushSettings
+        } else {
+            brushSettings.copy(colorArgb = color)
+        }
+    }
 
     private fun configureLayerPaint(layer: DrawingLayer) {
         layerPaint.reset()
@@ -1380,7 +1430,7 @@ class DrawingSurfaceView(
         }
 
         private const val FILE_MAGIC = 0x42505054
-        private const val FILE_VERSION = 4
+        private const val FILE_VERSION = 5
         private const val MAX_LAYERS = 8
         private const val MAX_IMAGE_BYTES = 25 * 1024 * 1024
         private const val MAX_FLOOD_FILL_PIXELS = 6_000_000
