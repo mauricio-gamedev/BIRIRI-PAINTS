@@ -29,6 +29,13 @@ class DrawingSurfaceView(
     documentWidth: Int = 1800,
     documentHeight: Int = 2400
 ) : View(context) {
+    enum class LayerBlendMode {
+        NORMAL,
+        MULTIPLY,
+        SCREEN,
+        ADD
+    }
+
     enum class Tool {
         BRUSH,
         ERASER,
@@ -44,7 +51,8 @@ class DrawingSurfaceView(
         val visible: Boolean,
         val opacity: Float,
         val locked: Boolean,
-        val isCurrent: Boolean
+        val isCurrent: Boolean,
+        val blendMode: LayerBlendMode
     )
 
     private data class InkStroke(
@@ -64,6 +72,7 @@ class DrawingSurfaceView(
         var visible: Boolean = true,
         var opacity: Float = 1f,
         var locked: Boolean = false,
+        var blendMode: LayerBlendMode = LayerBlendMode.NORMAL,
         val strokes: MutableList<InkStroke> = mutableListOf(),
         var imageBytes: ByteArray? = null,
         var cachedBitmap: Bitmap? = null,
@@ -160,7 +169,7 @@ class DrawingSurfaceView(
 
         layers.forEach { layer ->
             if (!layer.visible || layer.opacity <= 0f) return@forEach
-            layerPaint.alpha = (layer.opacity * 255f).toInt().coerceIn(0, 255)
+            configureLayerPaint(layer)
             val bitmap = layerBitmap(layer)
             val targetBounds = RectF(
                 0f, 0f, canvasWidth.toFloat(), canvasHeight.toFloat()
@@ -181,6 +190,7 @@ class DrawingSurfaceView(
             } else {
                 canvas.drawBitmap(bitmap, null, targetBounds, layerPaint)
             }
+            layerPaint.xfermode = null
         }
         canvas.restore()
     }
@@ -344,6 +354,7 @@ class DrawingSurfaceView(
             visible = source.visible,
             opacity = source.opacity,
             locked = false,
+            blendMode = source.blendMode,
             strokes = source.strokes.toMutableList(),
             imageBytes = source.imageBytes?.copyOf()
         )
@@ -432,6 +443,12 @@ class DrawingSurfaceView(
         notifyDocumentChanged()
     }
 
+    fun setLayerBlendMode(id: Int, mode: LayerBlendMode) {
+        layers.firstOrNull { it.id == id }?.blendMode = mode
+        invalidate()
+        notifyDocumentChanged()
+    }
+
     fun renameLayer(id: Int, name: String) {
         layers.firstOrNull { it.id == id }?.name = name.take(40).ifBlank { "Camada" }
         invalidate()
@@ -449,7 +466,10 @@ class DrawingSurfaceView(
     }
 
     fun layerInfo(): List<LayerInfo> = layers.asReversed().map {
-        LayerInfo(it.id, it.name, it.visible, it.opacity, it.locked, it.id == currentLayerId)
+        LayerInfo(
+            it.id, it.name, it.visible, it.opacity, it.locked,
+            it.id == currentLayerId, it.blendMode
+        )
     }
 
     fun currentLayerName(): String = currentLayer().name
@@ -484,6 +504,7 @@ class DrawingSurfaceView(
                     out.writeInt(imageData.size)
                     out.write(imageData)
                 }
+                out.writeInt(layer.blendMode.ordinal)
                 out.writeInt(layer.strokes.size)
                 layer.strokes.forEach { stroke ->
                     out.writeInt(stroke.tool.ordinal)
@@ -532,9 +553,16 @@ class DrawingSurfaceView(
                     } else {
                         null
                     }
+                    val blendMode = if (fileVersion >= 3) {
+                        LayerBlendMode.entries.getOrElse(input.readInt()) { LayerBlendMode.NORMAL }
+                    } else {
+                        LayerBlendMode.NORMAL
+                    }
                     val strokeCount = input.readInt().coerceIn(0, MAX_STROKES_PER_LAYER)
                     val layer = DrawingLayer(
-                        id, name, visible, opacity, locked, imageBytes = imageBytes
+                        id, name, visible, opacity, locked,
+                        blendMode = blendMode,
+                        imageBytes = imageBytes
                     )
                     repeat(strokeCount) {
                         val tool = Tool.entries.getOrElse(input.readInt()) { Tool.BRUSH }
@@ -589,19 +617,32 @@ class DrawingSurfaceView(
         val output = Canvas(bitmap)
         output.drawColor(paperColorArgb)
         layers.filter { it.visible && it.opacity > 0f }.forEach { layer ->
-            layerPaint.alpha = (layer.opacity * 255f).toInt().coerceIn(0, 255)
+            configureLayerPaint(layer)
             output.drawBitmap(
                 layerBitmap(layer),
                 null,
                 RectF(0f, 0f, canvasWidth.toFloat(), canvasHeight.toFloat()),
                 layerPaint
             )
+            layerPaint.xfermode = null
         }
         return bitmap
     }
 
     private fun currentLayer(): DrawingLayer =
         layers.firstOrNull { it.id == currentLayerId } ?: layers.last()
+
+    private fun configureLayerPaint(layer: DrawingLayer) {
+        layerPaint.reset()
+        layerPaint.isAntiAlias = true
+        layerPaint.alpha = (layer.opacity * 255f).toInt().coerceIn(0, 255)
+        layerPaint.xfermode = when (layer.blendMode) {
+            LayerBlendMode.NORMAL -> null
+            LayerBlendMode.MULTIPLY -> PorterDuffXfermode(PorterDuff.Mode.MULTIPLY)
+            LayerBlendMode.SCREEN -> PorterDuffXfermode(PorterDuff.Mode.SCREEN)
+            LayerBlendMode.ADD -> PorterDuffXfermode(PorterDuff.Mode.ADD)
+        }
+    }
 
     private fun layerBitmap(layer: DrawingLayer): Bitmap {
         val existing = layer.cachedBitmap
@@ -636,13 +677,14 @@ class DrawingSurfaceView(
         sampleCanvas.translate(-x, -y)
         layers.forEach { layer ->
             if (!layer.visible || layer.opacity <= 0f) return@forEach
-            layerPaint.alpha = (layer.opacity * 255f).toInt().coerceIn(0, 255)
+            configureLayerPaint(layer)
             sampleCanvas.drawBitmap(
                 layerBitmap(layer),
                 null,
                 RectF(0f, 0f, canvasWidth.toFloat(), canvasHeight.toFloat()),
                 layerPaint
             )
+            layerPaint.xfermode = null
         }
         val color = pixel.getPixel(0, 0)
         pixel.recycle()
@@ -844,7 +886,7 @@ class DrawingSurfaceView(
         }
 
         private const val FILE_MAGIC = 0x42505054
-        private const val FILE_VERSION = 2
+        private const val FILE_VERSION = 3
         private const val MAX_LAYERS = 8
         private const val MAX_IMAGE_BYTES = 25 * 1024 * 1024
         private const val MAX_STROKES_PER_LAYER = 50_000
