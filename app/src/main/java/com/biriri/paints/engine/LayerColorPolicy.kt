@@ -7,7 +7,7 @@ package com.biriri.paints.engine
  * color selected by the artist.
  */
 internal object LayerColorPolicy {
-    const val SKETCH_BLUE: Int = 0xFF2979FF.toInt()
+    const val SKETCH_BLUE: Int = -14059009
 
     fun resolveColor(selectedColor: Int, isSketchLayer: Boolean): Int =
         if (isSketchLayer) SKETCH_BLUE else selectedColor
