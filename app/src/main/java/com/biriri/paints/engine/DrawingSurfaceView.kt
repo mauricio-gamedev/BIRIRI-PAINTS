@@ -2,6 +2,7 @@ package com.biriri.paints.engine
 
 import android.content.Context
 import android.graphics.Bitmap
+import android.graphics.BitmapFactory
 import android.graphics.Canvas
 import android.graphics.Paint
 import android.graphics.Path
@@ -11,6 +12,7 @@ import android.graphics.RectF
 import android.view.MotionEvent
 import android.view.View
 import java.io.BufferedInputStream
+import java.io.ByteArrayOutputStream
 import java.io.BufferedOutputStream
 import java.io.DataInputStream
 import java.io.DataOutputStream
@@ -62,6 +64,7 @@ class DrawingSurfaceView(
         var opacity: Float = 1f,
         var locked: Boolean = false,
         val strokes: MutableList<InkStroke> = mutableListOf(),
+        var imageBytes: ByteArray? = null,
         var cachedBitmap: Bitmap? = null,
         var cacheDirty: Boolean = true
     )
@@ -332,13 +335,55 @@ class DrawingSurfaceView(
             visible = source.visible,
             opacity = source.opacity,
             locked = false,
-            strokes = source.strokes.toMutableList()
+            strokes = source.strokes.toMutableList(),
+            imageBytes = source.imageBytes?.copyOf()
         )
         val index = layers.indexOf(source)
         layers.add(index + 1, copy)
         currentLayerId = copy.id
         invalidate()
         notifyDocumentChanged()
+    }
+
+    fun importBitmapAsLayer(source: Bitmap, name: String = "Imagem"): Boolean {
+        if (layers.size >= MAX_LAYERS || source.width <= 0 || source.height <= 0) return false
+        return try {
+            val fitted = Bitmap.createBitmap(canvasWidth, canvasHeight, Bitmap.Config.ARGB_8888)
+            val target = Canvas(fitted)
+            target.drawColor(android.graphics.Color.TRANSPARENT, PorterDuff.Mode.CLEAR)
+            val scale = min(
+                canvasWidth.toFloat() / source.width,
+                canvasHeight.toFloat() / source.height
+            )
+            val width = source.width * scale
+            val height = source.height * scale
+            val left = (canvasWidth - width) / 2f
+            val top = (canvasHeight - height) / 2f
+            val imagePaint = Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG)
+            target.drawBitmap(source, null, RectF(left, top, left + width, top + height), imagePaint)
+
+            val encoded = ByteArrayOutputStream()
+            val compressed = fitted.compress(Bitmap.CompressFormat.PNG, 100, encoded)
+            fitted.recycle()
+            if (!compressed) return false
+            val bytes = encoded.toByteArray()
+            if (bytes.isEmpty() || bytes.size > MAX_IMAGE_BYTES) return false
+
+            val layer = DrawingLayer(
+                id = nextLayerId++,
+                name = name.take(40).ifBlank { "Imagem" },
+                imageBytes = bytes
+            )
+            val index = layers.indexOfFirst { it.id == currentLayerId }.coerceAtLeast(0)
+            layers.add(index + 1, layer)
+            currentLayerId = layer.id
+            undoneStrokes.clear()
+            invalidate()
+            notifyDocumentChanged()
+            true
+        } catch (_: Exception) {
+            false
+        }
     }
 
     fun deleteCurrentLayer() {
@@ -424,6 +469,12 @@ class DrawingSurfaceView(
                 out.writeBoolean(layer.visible)
                 out.writeFloat(layer.opacity)
                 out.writeBoolean(layer.locked)
+                val imageData = layer.imageBytes
+                out.writeBoolean(imageData != null)
+                if (imageData != null) {
+                    out.writeInt(imageData.size)
+                    out.write(imageData)
+                }
                 out.writeInt(layer.strokes.size)
                 layer.strokes.forEach { stroke ->
                     out.writeInt(stroke.tool.ordinal)
@@ -452,7 +503,8 @@ class DrawingSurfaceView(
         return try {
             DataInputStream(BufferedInputStream(FileInputStream(file))).use { input ->
                 require(input.readInt() == FILE_MAGIC) { "Arquivo BIRIRI inválido." }
-                require(input.readInt() == FILE_VERSION) { "Versão de projeto incompatível." }
+                val fileVersion = input.readInt()
+                require(fileVersion in 1..FILE_VERSION) { "Versão de projeto incompatível." }
                 require(input.readInt() == canvasWidth && input.readInt() == canvasHeight) {
                     "Dimensões do projeto incompatíveis com este canvas."
                 }
@@ -464,8 +516,17 @@ class DrawingSurfaceView(
                     val visible = input.readBoolean()
                     val opacity = input.readFloat().coerceIn(0f, 1f)
                     val locked = input.readBoolean()
+                    val imageBytes = if (fileVersion >= 2 && input.readBoolean()) {
+                        val size = input.readInt()
+                        require(size in 1..MAX_IMAGE_BYTES) { "Imagem incorporada inválida." }
+                        ByteArray(size).also { input.readFully(it) }
+                    } else {
+                        null
+                    }
                     val strokeCount = input.readInt().coerceIn(0, MAX_STROKES_PER_LAYER)
-                    val layer = DrawingLayer(id, name, visible, opacity, locked)
+                    val layer = DrawingLayer(
+                        id, name, visible, opacity, locked, imageBytes = imageBytes
+                    )
                     repeat(strokeCount) {
                         val tool = Tool.entries.getOrElse(input.readInt()) { Tool.BRUSH }
                         val size = input.readFloat().coerceIn(1f, 120f)
@@ -541,6 +602,13 @@ class DrawingSurfaceView(
         val bitmap = existing ?: Bitmap.createBitmap(canvasWidth, canvasHeight, Bitmap.Config.ARGB_8888)
         val layerCanvas = Canvas(bitmap)
         layerCanvas.drawColor(android.graphics.Color.TRANSPARENT, PorterDuff.Mode.CLEAR)
+        layer.imageBytes?.let { bytes ->
+            val image = BitmapFactory.decodeByteArray(bytes, 0, bytes.size)
+            if (image != null) {
+                layerCanvas.drawBitmap(image, 0f, 0f, Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG))
+                image.recycle()
+            }
+        }
         layer.strokes.forEach { drawStroke(layerCanvas, it) }
         layer.cachedBitmap = bitmap
         layer.cacheDirty = false
@@ -734,7 +802,8 @@ class DrawingSurfaceView(
             return try {
                 DataInputStream(BufferedInputStream(FileInputStream(file))).use { input ->
                     require(input.readInt() == FILE_MAGIC)
-                    require(input.readInt() == FILE_VERSION)
+                    val version = input.readInt()
+                    require(version in 1..FILE_VERSION)
                     val width = input.readInt()
                     val height = input.readInt()
                     require(width in 256..4096 && height in 256..4096)
@@ -746,8 +815,9 @@ class DrawingSurfaceView(
         }
 
         private const val FILE_MAGIC = 0x42505054
-        private const val FILE_VERSION = 1
-        private const val MAX_LAYERS = 32
+        private const val FILE_VERSION = 2
+        private const val MAX_LAYERS = 8
+        private const val MAX_IMAGE_BYTES = 25 * 1024 * 1024
         private const val MAX_STROKES_PER_LAYER = 50_000
         private const val MAX_POINTS_PER_STROKE = 250_000
     }
