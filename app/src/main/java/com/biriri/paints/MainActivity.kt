@@ -310,7 +310,7 @@ class MainActivity : Activity() {
         text = value
         textSize = 8f
         typeface = Typeface.DEFAULT_BOLD
-        setTextColor(text)
+        setTextColor(primaryTextColor)
         gravity = Gravity.CENTER
         background = rounded(selectedPanel, dp(9), divider, dp(1))
         setOnClickListener { action() }
