@@ -28,6 +28,12 @@ jobs:
         with:
           packages: platform-tools
 
+      - name: Restore persistent debug signing key
+        uses: actions/cache@v4
+        with:
+          path: ~/.android/debug.keystore
+          key: biriri-paints-debug-signing-v1
+
       - name: Install Android SDK packages
         run: sdkmanager "platforms;android-36" "build-tools;36.0.0"
 
