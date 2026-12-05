@@ -653,6 +653,7 @@ class DrawingSurfaceView(
     fun importTraceWorkspace(source: Bitmap, referenceOpacity: Float = 0.42f): Boolean {
         if (layers.size > MAX_LAYERS - 2 || source.width <= 0 || source.height <= 0) return false
         val colorLayerId = currentLayerId
+        val referenceLayerId = nextLayerId
         val imported = importBitmapAsLayer(
             source = source,
             name = "Imagem-base",
@@ -663,6 +664,17 @@ class DrawingSurfaceView(
         )
         if (!imported) return false
 
+        // Keep the source at the bottom of the stack, regardless of the layer
+        // that happened to be selected when the user started this workflow.
+        val referenceLayer = layers.firstOrNull { it.id == referenceLayerId } ?: return false
+        val referenceIndex = layers.indexOf(referenceLayer)
+        if (referenceIndex > 0) {
+            layers.removeAt(referenceIndex)
+            layers.add(0, referenceLayer)
+        }
+
+        // The previously active layer becomes the color layer. A fresh transparent
+        // contour layer is then kept above every existing layer for manual tracing.
         val colorLayer = layers.firstOrNull { it.id == colorLayerId } ?: return false
         colorLayer.name = "Cores"
         colorLayer.locked = false
@@ -672,6 +684,12 @@ class DrawingSurfaceView(
 
         addLayer()
         renameLayer(currentLayerId, "Contorno")
+        val contourLayer = layers.firstOrNull { it.id == currentLayerId } ?: return false
+        val contourIndex = layers.indexOf(contourLayer)
+        if (contourIndex != layers.lastIndex) {
+            layers.removeAt(contourIndex)
+            layers.add(contourLayer)
+        }
         selectLayer(currentLayerId)
         notifyDocumentChanged()
         return true
