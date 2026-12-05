@@ -1053,7 +1053,10 @@ class DrawingSurfaceView(
                     } else {
                         LayerBlendMode.NORMAL
                     }
-                    val isSelectionLayer = if (fileVersion >= 6) input.readBoolean() else false
+                    val hasSpecialLayerFlag = if (fileVersion >= 5) input.readBoolean() else false
+                    // v5 stored a blue-ink artwork flag; keep that layer as art.
+                    // v6+ uses the flag for the dedicated selection mask.
+                    val isSelectionLayer = fileVersion >= 6 && hasSpecialLayerFlag
                     val strokeCount = input.readInt().coerceIn(0, MAX_STROKES_PER_LAYER)
                     val layer = DrawingLayer(
                         id, name, visible, opacity, locked,
