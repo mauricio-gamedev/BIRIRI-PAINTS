@@ -9,6 +9,8 @@ import android.graphics.Path
 import android.graphics.PorterDuff
 import android.graphics.PorterDuffXfermode
 import android.graphics.RectF
+import android.graphics.RadialGradient
+import android.graphics.Shader
 import android.view.MotionEvent
 import android.view.View
 import java.io.BufferedInputStream
@@ -53,7 +55,8 @@ class DrawingSurfaceView(
         val opacity: Float,
         val locked: Boolean,
         val isCurrent: Boolean,
-        val blendMode: LayerBlendMode
+        val blendMode: LayerBlendMode,
+        val isImageLayer: Boolean
     )
 
     private data class InkStroke(
@@ -537,7 +540,14 @@ class DrawingSurfaceView(
             blueDifference <= tolerance
     }
 
-    fun importBitmapAsLayer(source: Bitmap, name: String = "Imagem"): Boolean {
+    fun importBitmapAsLayer(
+        source: Bitmap,
+        name: String = "Imagem",
+        opacity: Float = 1f,
+        locked: Boolean = false,
+        selectAfterImport: Boolean = true,
+        insertBelowCurrent: Boolean = false
+    ): Boolean {
         if (layers.size >= MAX_LAYERS || source.width <= 0 || source.height <= 0) return false
         return try {
             val fitted = Bitmap.createBitmap(canvasWidth, canvasHeight, Bitmap.Config.ARGB_8888)
@@ -564,12 +574,14 @@ class DrawingSurfaceView(
             val layer = DrawingLayer(
                 id = nextLayerId++,
                 name = name.take(40).ifBlank { "Imagem" },
+                opacity = opacity.coerceIn(0f, 1f),
+                locked = locked,
                 imageBytes = bytes
             )
             val index = layers.indexOfFirst { it.id == currentLayerId }.coerceAtLeast(0)
-            val insertAt = index + 1
+            val insertAt = if (insertBelowCurrent) index else index + 1
             layers.add(insertAt, layer)
-            currentLayerId = layer.id
+            if (selectAfterImport) currentLayerId = layer.id
             undoHistory.add(HistoryEntry.LayerAdded(layer, insertAt))
             redoHistory.clear()
             invalidate()
@@ -577,6 +589,46 @@ class DrawingSurfaceView(
             true
         } catch (_: Exception) {
             false
+        }
+    }
+
+
+    /**
+     * Adds a transparent extracted-ink layer and a blank color layer beneath it.
+     * The color layer is selected so coloring can start immediately.
+     */
+    fun importLineArtAsLayers(source: Bitmap, levels: LineArtLevels): Boolean {
+        if (layers.size > MAX_LAYERS - 2 || source.width <= 0 || source.height <= 0) return false
+        var extracted: Bitmap? = null
+        return try {
+            extracted = LineArtExtractor.create(source, canvasWidth, canvasHeight, levels)
+            val encoded = ByteArrayOutputStream()
+            if (!extracted.compress(Bitmap.CompressFormat.PNG, 100, encoded)) return false
+            val imageData = encoded.toByteArray()
+            if (imageData.isEmpty() || imageData.size > MAX_IMAGE_BYTES) return false
+
+            val baseIndex = layers.indexOfFirst { it.id == currentLayerId }.coerceAtLeast(0)
+            val colorLayer = DrawingLayer(id = nextLayerId++, name = "Cores")
+            val lineLayer = DrawingLayer(
+                id = nextLayerId++,
+                name = "Traço extraído",
+                imageBytes = imageData
+            )
+            val colorIndex = baseIndex + 1
+            val lineIndex = colorIndex + 1
+            layers.add(colorIndex, colorLayer)
+            layers.add(lineIndex, lineLayer)
+            undoHistory.add(HistoryEntry.LayerAdded(colorLayer, colorIndex))
+            undoHistory.add(HistoryEntry.LayerAdded(lineLayer, lineIndex))
+            currentLayerId = colorLayer.id
+            redoHistory.clear()
+            invalidate()
+            notifyDocumentChanged()
+            true
+        } catch (_: Exception) {
+            false
+        } finally {
+            extracted?.recycle()
         }
     }
 
@@ -654,8 +706,47 @@ class DrawingSurfaceView(
     fun layerInfo(): List<LayerInfo> = layers.asReversed().map {
         LayerInfo(
             it.id, it.name, it.visible, it.opacity, it.locked,
-            it.id == currentLayerId, it.blendMode
+            it.id == currentLayerId, it.blendMode, it.imageBytes != null
         )
+    }
+
+    fun layerThumbnail(id: Int, sizePx: Int): Bitmap? {
+        val layer = layers.firstOrNull { it.id == id } ?: return null
+        if (sizePx <= 0) return null
+        return try {
+            val thumbnail = Bitmap.createBitmap(sizePx, sizePx, Bitmap.Config.ARGB_8888)
+            val output = Canvas(thumbnail)
+            output.drawColor(0xFF292332.toInt())
+            val scale = min(sizePx.toFloat() / canvasWidth, sizePx.toFloat() / canvasHeight)
+            val width = canvasWidth * scale
+            val height = canvasHeight * scale
+            val left = (sizePx - width) / 2f
+            val top = (sizePx - height) / 2f
+            val paint = Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG).apply {
+                alpha = (layer.opacity * 255f).toInt().coerceIn(0, 255)
+            }
+            output.drawBitmap(
+                layerBitmap(layer), null,
+                RectF(left, top, left + width, top + height), paint
+            )
+            thumbnail
+        } catch (_: Exception) {
+            null
+        }
+    }
+
+    fun exportLayerBitmap(id: Int): Bitmap? {
+        val layer = layers.firstOrNull { it.id == id } ?: return null
+        return try {
+            Bitmap.createBitmap(canvasWidth, canvasHeight, Bitmap.Config.ARGB_8888).also { output ->
+                val paint = Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG).apply {
+                    alpha = (layer.opacity * 255f).toInt().coerceIn(0, 255)
+                }
+                Canvas(output).drawBitmap(layerBitmap(layer), 0f, 0f, paint)
+            }
+        } catch (_: Exception) {
+            null
+        }
     }
 
     fun currentLayerName(): String = currentLayer().name
@@ -700,6 +791,7 @@ class DrawingSurfaceView(
                     out.writeBoolean(stroke.settings.pressureEnabled)
                     out.writeFloat(stroke.settings.stabilizer)
                     out.writeInt(stroke.settings.kind.ordinal)
+                    out.writeFloat(stroke.settings.fastStrokeCorrection)
                     out.writeInt(stroke.points.size)
                     stroke.points.forEach { point ->
                         out.writeFloat(point.x)
@@ -758,6 +850,7 @@ class DrawingSurfaceView(
                         val pressure = input.readBoolean()
                         val stabilizer = input.readFloat().coerceIn(0f, 100f)
                         val kind = BrushKind.entries.getOrElse(input.readInt()) { BrushKind.PEN }
+                        val fastCorrection = if (fileVersion >= 4) input.readFloat().coerceIn(0f, 100f) else 18f
                         val pointCount = input.readInt().coerceIn(0, MAX_POINTS_PER_STROKE)
                         val points = ArrayList<StrokePoint>(pointCount)
                         repeat(pointCount) {
@@ -774,7 +867,7 @@ class DrawingSurfaceView(
                             layer.strokes.add(
                                 InkStroke(
                                     points,
-                                    BrushSettings(size, color, strokeOpacity, pressure, stabilizer, kind),
+                                    BrushSettings(size, color, strokeOpacity, pressure, stabilizer, kind, fastStrokeCorrection = fastCorrection),
                                     tool
                                 )
                             )
@@ -911,9 +1004,17 @@ class DrawingSurfaceView(
         var nextX = x
         var nextY = y
         if (previous != null) {
-            val smoothing = ((activeSettings?.stabilizer ?: brushSettings.stabilizer) / 100f) * 0.82f
-            nextX = previous.x + (x - previous.x) * (1f - smoothing)
-            nextY = previous.y + (y - previous.y) * (1f - smoothing)
+            val settings = activeSettings ?: brushSettings
+            val deltaX = x - previous.x
+            val deltaY = y - previous.y
+            val elapsed = (timeMillis - previous.eventTimeMillis).coerceAtLeast(1L).toFloat()
+            val speed = hypot(deltaX, deltaY) * documentScale() / elapsed
+            val fastAmount = (speed / 2.5f).coerceIn(0f, 1f)
+            val constantCorrection = (settings.stabilizer / 100f) * 0.52f
+            val speedCorrection = (settings.fastStrokeCorrection / 100f) * 0.34f * fastAmount
+            val smoothing = (constantCorrection + speedCorrection).coerceIn(0f, 0.76f)
+            nextX = previous.x + deltaX * (1f - smoothing)
+            nextY = previous.y + deltaY * (1f - smoothing)
             val dx = nextX - previous.x
             val dy = nextY - previous.y
             if ((dx * dx) + (dy * dy) < 0.0025f) return
@@ -956,8 +1057,22 @@ class DrawingSurfaceView(
             BrushKind.PEN -> 1f
             BrushKind.PENCIL -> 0.72f
             BrushKind.MARKER -> 0.52f
+            BrushKind.DIP_PEN_SOFT -> 0.84f
+            BrushKind.FELT_TIP -> 0.76f
+            BrushKind.AIRBRUSH -> 0.55f
         }
         strokePaint.alpha = (stroke.settings.opacity * presetOpacity * 255f).toInt().coerceIn(0, 255)
+
+        if (stroke.settings.kind == BrushKind.AIRBRUSH && stroke.tool != Tool.ERASER) {
+            drawAirbrush(canvas, points, stroke.settings)
+            return
+        }
+
+        strokePaint.strokeCap = if (stroke.settings.kind == BrushKind.FELT_TIP) {
+            Paint.Cap.SQUARE
+        } else {
+            Paint.Cap.ROUND
+        }
 
         if (stroke.tool == Tool.ERASER) {
             strokePaint.color = android.graphics.Color.TRANSPARENT
@@ -1001,9 +1116,80 @@ class DrawingSurfaceView(
                 start.widthScale(stroke.settings.pressureEnabled) +
                     end.widthScale(stroke.settings.pressureEnabled)
                 ) / 2f
-            strokePaint.strokeWidth = baseWidth * pressureScale
+            val taper = if (stroke.settings.kind == BrushKind.DIP_PEN_SOFT) {
+                val fadeDistance = (points.size / 5f).coerceAtLeast(2f)
+                val startFade = ((index - 1) / fadeDistance).coerceIn(0.18f, 1f)
+                val endFade = ((points.lastIndex - index) / fadeDistance).coerceIn(0.18f, 1f)
+                min(startFade, endFade)
+            } else {
+                1f
+            }
+            strokePaint.strokeWidth = baseWidth * pressureScale * taper
             canvas.drawLine(start.x, start.y, end.x, end.y, strokePaint)
         }
+        strokePaint.xfermode = null
+    }
+
+
+    private fun drawAirbrush(
+        canvas: Canvas,
+        points: List<StrokePoint>,
+        settings: BrushSettings
+    ) {
+        if (points.isEmpty()) return
+        strokePaint.reset()
+        strokePaint.isAntiAlias = true
+        strokePaint.style = Paint.Style.FILL
+        val color = settings.colorArgb
+        val centerColor = android.graphics.Color.argb(
+            (android.graphics.Color.alpha(color) * settings.opacity * 0.58f).toInt().coerceIn(0, 255),
+            android.graphics.Color.red(color),
+            android.graphics.Color.green(color),
+            android.graphics.Color.blue(color)
+        )
+        val edgeColor = android.graphics.Color.argb(
+            0,
+            android.graphics.Color.red(color),
+            android.graphics.Color.green(color),
+            android.graphics.Color.blue(color)
+        )
+
+        fun stamp(x: Float, y: Float, radius: Float) {
+            val safeRadius = radius.coerceAtLeast(1f)
+            strokePaint.shader = RadialGradient(
+                x, y, safeRadius, centerColor, edgeColor, Shader.TileMode.CLAMP
+            )
+            canvas.drawCircle(x, y, safeRadius, strokePaint)
+        }
+
+        if (points.size == 1) {
+            stamp(
+                points[0].x, points[0].y,
+                settings.sizeDp * points[0].widthScale(settings.pressureEnabled) * 0.85f
+            )
+        } else {
+            for (index in 1 until points.size) {
+                val start = points[index - 1]
+                val end = points[index]
+                val distance = hypot(end.x - start.x, end.y - start.y)
+                val pressure = (
+                    start.widthScale(settings.pressureEnabled) +
+                        end.widthScale(settings.pressureEnabled)
+                    ) / 2f
+                val radius = settings.sizeDp * pressure * 0.85f
+                val steps = (distance / (radius * 0.22f).coerceAtLeast(1.5f))
+                    .toInt().coerceIn(1, 24)
+                for (step in 0..steps) {
+                    val fraction = step.toFloat() / steps
+                    stamp(
+                        start.x + (end.x - start.x) * fraction,
+                        start.y + (end.y - start.y) * fraction,
+                        radius
+                    )
+                }
+            }
+        }
+        strokePaint.shader = null
         strokePaint.xfermode = null
     }
 
@@ -1080,7 +1266,7 @@ class DrawingSurfaceView(
         }
 
         private const val FILE_MAGIC = 0x42505054
-        private const val FILE_VERSION = 3
+        private const val FILE_VERSION = 4
         private const val MAX_LAYERS = 8
         private const val MAX_IMAGE_BYTES = 25 * 1024 * 1024
         private const val MAX_FLOOD_FILL_PIXELS = 6_000_000
