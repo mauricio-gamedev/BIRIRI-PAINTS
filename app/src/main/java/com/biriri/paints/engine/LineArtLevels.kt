@@ -23,8 +23,12 @@ data class LineArtLevels(
     fun alphaForLuminance(luminance: Int): Int {
         val span = (whitePoint - blackPoint).coerceAtLeast(1).toFloat()
         val value = ((whitePoint - luminance.coerceIn(0, 255)) / span).coerceIn(0f, 1f)
-        val safeMidpoint = midpoint.coerceIn(blackPoint + 1, whitePoint - 1)
-        val midpointValue = ((whitePoint - safeMidpoint) / span).coerceIn(0.05f, 0.95f)
+        val midpointValue = if (whitePoint - blackPoint <= 1) {
+            0.5f
+        } else {
+            val safeMidpoint = midpoint.coerceIn(blackPoint + 1, whitePoint - 1)
+            ((whitePoint - safeMidpoint) / span).coerceIn(0.05f, 0.95f)
+        }
         val gamma = (ln(0.5f) / ln(midpointValue)).coerceIn(0.12f, 8f)
         return (value.pow(gamma) * 255f).roundToInt().coerceIn(0, 255)
     }
