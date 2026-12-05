@@ -1,53 +1,30 @@
 # Session checkpoint
 
 Date: 2026-12-05  
-Branch: feat/portrait-amoled-studio  
+Branch: fix/native-android-startup  
 Project: BIRIRI PAINTS
 
-## Repository state
-- Main remains unchanged by feature work.
-- The new portrait/AMOLED UI work is isolated on feat/portrait-amoled-studio, based on the previously tested drawing foundation.
+## User-reported issue
 
-## Product direction
-- Portrait-first phone drawing workspace, based on the owner's device testing and preference.
-- Immersive full-screen mode hides the status and navigation bars while the workspace is active. Android may reveal them temporarily on an edge swipe.
-- AMOLED black background, deep-purple panels, and violet accent colors.
-- The drawing surface remains light for ink contrast.
-- Compact top actions, a horizontal tool strip, dominant canvas, and bottom brush controls.
+The portrait AMOLED APK installed on the target Samsung Galaxy S21 FE 5G but closed immediately after launch. Build success alone did not establish runtime stability.
 
-## Implemented in this checkpoint
-- Native Android/Compose project structure.
-- Portrait-locked activity orientation.
-- Full-screen immersive system-bar hiding with Android 11+ and legacy fallbacks.
-- Replaced the Quarto Verde green interface palette with a dedicated BIRIRI AMOLED theme.
-- Portrait layout with undo/redo, brush/eraser selector, canvas, thickness and opacity controls, color swatches, and pressure toggle.
-- Updated README and agent instructions to match the current product direction.
+## Changes in this fix
 
-## Validation
-- Previous baseline commit 35933f22818c0ac45d6f96d1abf8281bcf362070 passed GitHub Actions unit tests and debug APK assembly, with artifact upload.
-- Portrait/AMOLED implementation commit: 08920c17fd35b1db344dcd925c1b6b8065173aa9.
-- A follow-up checkpoint commit triggers CI for the updated branch; physical-device validation is still pending.
+- Replaced the Compose-hosted launch screen with a native Android Activity and native Android view hierarchy.
+- Removed Compose screen/theme source files and Compose runtime/compiler dependencies from the app.
+- Kept the custom drawing surface, brush and eraser tools, thickness, opacity, color swatches, pressure toggle, undo, and redo.
+- Preserved the portrait-first workspace, AMOLED black/purple theme, and immersive system-bar hiding.
+- Removed emulator/KVM steps from GitHub Actions as requested. CI now runs JVM unit tests and assembles/uploads the debug APK only.
+- Incremented the app version to 0.2.0 / versionCode 2.
 
-## Known gaps
-- Multi-touch zoom/pan, stylus tilt, palm rejection, stabilization, real layers, project saving, and animation are not implemented.
-- Original Quarto Verde artwork and font files remain unintegrated; see docs/THEME_ASSETS.md.
-- Full-screen edge-swipe behavior and the new portrait layout must be tested on the target Samsung phone.
+## Validation status
 
-## Next work
-1. Verify unit tests and debug APK assembly for this branch.
-2. Install and test the portrait UI on the physical phone.
-3. Measure stroke sampling and rendering before adding stabilization and zoom/pan.
-4. Add a persistent layer model and project save/load.
-5. Build the 2D animation timeline only after the drawing foundation is stable.
+- Static review completed for the new Activity entry path and view construction.
+- Physical-device launch on the S21 FE is still unverified from this environment.
+- No emulator is used in this workflow.
+- The APK must not be described as device-verified until the user has launched it successfully on the phone.
 
+## Remaining engineering gaps
 
-## Startup diagnostics
-- Added a connected Android emulator smoke test that launches MainActivity and confirms the Compose host remains attached.
-- CI captures emulator logcat and test reports, including on failure.
-- Physical-device validation on the target Samsung remains required.
-
-
-## Emulator CI adjustment
-- The first API 36 emulator runner could not expose `emulator-5554` to ADB before starting the test.
-- Updated the smoke-test runner to Android API 35 / Google APIs x86_64, enabled KVM explicitly, and extended emulator boot timeout to 600 seconds.
-- The application startup test is not considered passed until the connected Android test succeeds.
+- Stylus tilt, palm rejection, stabilization, multi-touch zoom/pan, layers, document persistence, and animation timeline are not implemented.
+- Device-specific runtime stability and drawing feel still require testing on the target phone.
