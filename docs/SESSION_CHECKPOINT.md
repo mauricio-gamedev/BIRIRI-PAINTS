@@ -167,3 +167,8 @@ Rebuild the drawing application as a full mobile creative studio inspired by the
 ### Known validation requirements
 - CI must pass unit tests, APK assembly, and persistent-certificate verification.
 - Device test on Galaxy S21 FE: install over 0.5.0, confirm landscape startup, collapsed/expanded rail touch areas, docking, two-finger rotation in both directions, drawing alignment at several angles, reference drag/resize/hide/restore, gallery persistence, MediaStore save in Pictures/BIRIRI PAINTS, layer PNG export, and memory behavior on large images.
+
+
+### CI signing note
+- PR #6 targets `feat/creative-studio-rebuild`, the same validated base branch used by the successful 0.5.0 build, so the workflow restores the pinned 0.4/0.5-compatible keystore cache.
+- Never regenerate or replace the debug signing key. A certificate mismatch must fail closed instead of producing an APK that cannot update the installed app.
