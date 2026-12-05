@@ -1242,28 +1242,38 @@ class MainActivity : Activity() {
         footerAction("Nova") {
             dialog.dismiss()
             if (surface.layerInfo().size >= 8) {
-                Toast.makeText(this, "Limite de 8 camadas nesta versão.", Toast.LENGTH_SHORT).show()
+                Toast.makeText(this, "Limite de 7 camadas de arte mais a camada de seleção.", Toast.LENGTH_SHORT).show()
             } else surface.addLayer()
             refreshDocumentStatus()
             showLayersDialog()
         }
-        footerAction("Duplicar") {
-            dialog.dismiss()
-            if (surface.layerInfo().size >= 8) {
-                Toast.makeText(this, "Limite de 8 camadas nesta versão.", Toast.LENGTH_SHORT).show()
-            } else surface.duplicateCurrentLayer()
-            refreshDocumentStatus()
-            showLayersDialog()
-        }
-        footerAction("Exportar") {
-            dialog.dismiss()
-            current?.let { beginLayerPngExport(it.id, it.name) }
-        }
-        footerAction("Excluir") {
-            dialog.dismiss()
-            surface.deleteCurrentLayer()
-            refreshDocumentStatus()
-            showLayersDialog()
+        if (current?.isSelectionLayer == true) {
+            footerAction("Limpar") {
+                dialog.dismiss()
+                surface.clearSelectionLayer()
+                refreshDocumentStatus()
+                showLayersDialog()
+            }
+            footerAction("Fechar") { dialog.dismiss() }
+        } else {
+            footerAction("Duplicar") {
+                dialog.dismiss()
+                if (surface.layerInfo().size >= 8) {
+                    Toast.makeText(this, "Limite de 7 camadas de arte mais a camada de seleção.", Toast.LENGTH_SHORT).show()
+                } else surface.duplicateCurrentLayer()
+                refreshDocumentStatus()
+                showLayersDialog()
+            }
+            footerAction("Exportar") {
+                dialog.dismiss()
+                current?.let { beginLayerPngExport(it.id, it.name) }
+            }
+            footerAction("Excluir") {
+                dialog.dismiss()
+                surface.deleteCurrentLayer()
+                refreshDocumentStatus()
+                showLayersDialog()
+            }
         }
         content.addView(footer, LinearLayout.LayoutParams(-1, dp(42)).apply {
             topMargin = dp(6)
