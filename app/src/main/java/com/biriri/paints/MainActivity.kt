@@ -325,6 +325,13 @@ class MainActivity : Activity() {
             selectedTool = this@MainActivity.selectedTool
             onDocumentChanged = { refreshDocumentStatus() }
             onViewportChanged = { zoom -> zoomLabel?.text = "${zoom}%" }
+            onColorPicked = { color ->
+                selectedColor = color
+                selectedTool = DrawingSurfaceView.Tool.BRUSH
+                refreshColorSwatches()
+                refreshToolButtons()
+                applyBrushSettings()
+            }
             contentDescription = "Tela de desenho. Use um dedo para desenhar e dois dedos para mover e ampliar."
         }
         drawingSurface = surface
@@ -392,6 +399,7 @@ class MainActivity : Activity() {
         addTool(row, DrawingSurfaceView.Tool.LINE, "／", "Linha")
         addTool(row, DrawingSurfaceView.Tool.RECTANGLE, "□", "Quadro")
         addTool(row, DrawingSurfaceView.Tool.ELLIPSE, "○", "Elipse")
+        addTool(row, DrawingSurfaceView.Tool.EYEDROPPER, "◉", "Conta-gotas")
         scroll.addView(row)
         return scroll
     }
