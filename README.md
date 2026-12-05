@@ -1,24 +1,29 @@
 # BIRIRI PAINTS
 
-A portrait-first Android drawing studio with a BIRIRI AMOLED visual identity.
+A portrait-first Android drawing studio with its own BIRIRI AMOLED visual identity.
 
-## Current editor
+## Current editor foundation (0.3.0)
 
 - Native Android Activity and View architecture.
-- AMOLED black workspace with deep-purple panels and violet accents.
-- Light 1800 × 2400 drawing page.
-- Pen, Pencil, Marker, Eraser, Line, Rectangle, and Ellipse.
-- Two-finger pinch zoom and pan.
-- Brush size, opacity, stabilizer, pressure toggle, and custom hex color.
-- Editable layers: create, select, duplicate, delete, reorder, rename, visibility, lock, and opacity.
-- Per-layer raster cache for committed strokes.
-- Local binary project save/load, automatic save on app pause, and PNG export.
+- AMOLED black workspace, deep-purple panels, violet accents, and an immersive portrait layout.
+- Local project gallery: create, open, rename, delete, and keep separate projects on-device.
+- Canvas presets: portrait, square, story, and landscape.
+- Document-coordinate drawing with two-finger pinch zoom and pan.
+- Pen, Pencil, Marker, Brush, Eraser, Line, Rectangle, and Ellipse.
+- Brush size, opacity, stabilizer, pressure toggle, and custom hex colors.
+- Editable layers: add, select, duplicate, delete, rename, reorder, show/hide, lock, and opacity.
+- Per-layer raster caching and a bounded layer count for phone memory.
+- Versioned local project format, automatic save on pause, and PNG export through Android's file picker.
 
-## Product direction
+## Product research and roadmap
 
-The product research in `docs/IBISPAINT_PRODUCT_RESEARCH.md` maps the major workflows of professional mobile drawing apps into a staged BIRIRI roadmap. The current implementation is the first real editor foundation, not a claim of feature parity.
+`docs/IBISPAINT_PRODUCT_RESEARCH.md` maps the principal ibisPaint workflows and separates implemented features from future work. BIRIRI does not copy ibisPaint branding, proprietary assets, brushes, materials, or UI artwork.
 
-Planned areas include a multi-project gallery, image import, fill and color sampling, selection and transforms, smudge/blur, non-destructive filters, blending/clipping, texture/custom brushes, materials, rulers, vector/text tools, and frame-by-frame animation.
+Next milestones:
+- Image import, eyedropper, flood fill, selection and transform tools.
+- Smudge/blur, non-destructive filters, blend modes, clipping, and alpha lock.
+- Brush texture engine, custom brushes, materials, rulers, vector paths, and text tools.
+- Animation frames, onion skin, FPS preview, and export.
 
 ## Build
 
@@ -30,4 +35,4 @@ Open the project in Android Studio with JDK 17 and Android SDK 36. GitHub Action
 - Min SDK: 26
 - Target SDK: 36
 - App architecture: native Android UI; no Compose runtime in the startup path.
-- See `AGENTS.md`, `docs/SESSION_CHECKPOINT.md`, and `docs/THEME_ASSETS.md`.
+- See `AGENTS.md`, `docs/SESSION_CHECKPOINT.md`, `docs/THEME_ASSETS.md`, and `docs/IBISPAINT_PRODUCT_RESEARCH.md`.
