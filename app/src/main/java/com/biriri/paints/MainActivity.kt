@@ -285,23 +285,29 @@ class MainActivity : Activity() {
         addPreset(presets, BrushKind.MARKER, "Marcador")
         dock.addView(presets, LinearLayout.LayoutParams(-1, dp(32)))
 
-        dock.addView(buildSliderRow("TAMANHO", brushSize.toInt().toString(), 1, 120, brushSize.toInt()) { value ->
-            brushSize = (value + 1).toFloat()
+        val sizeRow = buildSliderRow("TAMANHO", brushSize.toInt().toString(), 1, 120, brushSize.toInt()) { value ->
+            brushSize = value.toFloat()
             sizeValue?.text = brushSize.toInt().toString()
             applyBrushSettings()
-        }.also { sizeValue = it.second }, LinearLayout.LayoutParams(-1, dp(43)))
+        }
+        sizeValue = sizeRow.second
+        dock.addView(sizeRow.first, LinearLayout.LayoutParams(-1, dp(43)))
 
-        dock.addView(buildSliderRow("OPACIDADE", "100%", 5, 100, 95) { value ->
-            brushOpacity = (value + 5) / 100f
+        val opacityRow = buildSliderRow("OPACIDADE", "100%", 5, 100, 100) { value ->
+            brushOpacity = value / 100f
             opacityValue?.text = "${(brushOpacity * 100).toInt()}%"
             applyBrushSettings()
-        }.also { opacityValue = it.second }, LinearLayout.LayoutParams(-1, dp(43)))
+        }
+        opacityValue = opacityRow.second
+        dock.addView(opacityRow.first, LinearLayout.LayoutParams(-1, dp(43)))
 
-        dock.addView(buildSliderRow("ESTABILIZADOR", stabilizer.toInt().toString(), 0, 100, stabilizer.toInt()) { value ->
+        val stabilizerRow = buildSliderRow("ESTABILIZADOR", stabilizer.toInt().toString(), 0, 100, stabilizer.toInt()) { value ->
             stabilizer = value.toFloat()
             stabilizerValue?.text = value.toString()
             applyBrushSettings()
-        }.also { stabilizerValue = it.second }, LinearLayout.LayoutParams(-1, dp(43)))
+        }
+        stabilizerValue = stabilizerRow.second
+        dock.addView(stabilizerRow.first, LinearLayout.LayoutParams(-1, dp(43)))
 
         val colors = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
@@ -399,7 +405,7 @@ class MainActivity : Activity() {
         }
         row.addView(seek, LinearLayout.LayoutParams(0, dp(34), 1f))
         val value = text(initialValue, 9f, primaryText, true, false).apply {
-            gravity = Gravity.CENTER_END
+            gravity = Gravity.END or Gravity.CENTER_VERTICAL
         }
         row.addView(value, LinearLayout.LayoutParams(dp(38), -2))
         return row to value
