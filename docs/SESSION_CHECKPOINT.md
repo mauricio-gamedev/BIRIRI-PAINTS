@@ -19,8 +19,9 @@ Rebuild the drawing application as a full mobile creative studio inspired by the
 
 - Native Android Activity/View architecture, with no Compose startup dependency.
 - Portrait AMOLED-black workspace with deep-purple panels and violet accents.
-- Local project gallery: create, open, rename, delete, and timestamp local projects.
+- Local project gallery: create, open, rename, delete, and timestamp local projects, with generated canvas thumbnails.
 - One-time migration of the earlier 0.2.0 workspace save into the new project gallery.
+- Thumbnail files are generated on save and remain paired with project rename/delete operations.
 - New-canvas presets: portrait 1800×2400, square 1800×1800, story 1080×1920, landscape 2400×1600.
 - Image import from Android's document picker into a separate embedded raster layer (stored inside the .bpaint file).
 - Eyedropper sampling from the visible merged canvas; it returns directly to the brush.
