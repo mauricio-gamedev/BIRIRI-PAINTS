@@ -23,6 +23,8 @@ import android.widget.FrameLayout
 import android.widget.HorizontalScrollView
 import android.widget.LinearLayout
 import android.widget.PopupMenu
+import android.widget.RadioButton
+import android.widget.RadioGroup
 import android.widget.SeekBar
 import android.widget.Space
 import android.widget.TextView
@@ -57,6 +59,8 @@ class MainActivity : Activity() {
     )
 
     private var projectName = "Meu desenho"
+    private var canvasWidth = 1800
+    private var canvasHeight = 2400
     private var projectTitleView: TextView? = null
     private var selectedColor = palette.first()
     private var brushSize = 8f
@@ -267,7 +271,9 @@ class MainActivity : Activity() {
                     addView(text(name, 11f, primaryText, true, false))
                     val date = java.text.SimpleDateFormat("dd/MM/yyyy • HH:mm", java.util.Locale("pt", "BR"))
                         .format(java.util.Date(file.lastModified()))
-                    addView(text("Salvo em $date", 8f, muted, false, false).apply {
+                    val dimensions = DrawingSurfaceView.readDocumentDimensions(file)
+                    val sizeLabel = dimensions?.let { "${it.first} × ${it.second}" } ?: "Arquivo não reconhecido"
+                    addView(text("$sizeLabel  •  $date", 8f, muted, false, false).apply {
                         setPadding(0, dp(4), 0, 0)
                     })
                 }
@@ -307,7 +313,7 @@ class MainActivity : Activity() {
             background = rounded(elevatedPanel, dp(12), divider, dp(1))
             setPadding(dp(3), dp(3), dp(3), dp(3))
         }
-        val surface = DrawingSurfaceView(this, paper).apply {
+        val surface = DrawingSurfaceView(this, paper, canvasWidth, canvasHeight).apply {
             brushSettings = currentBrushSettings()
             selectedTool = this@MainActivity.selectedTool
             onDocumentChanged = { refreshDocumentStatus() }
@@ -890,19 +896,54 @@ class MainActivity : Activity() {
     }
 
     private fun showNewProjectDialog() {
+        val content = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(20), dp(8), dp(20), 0)
+        }
         val edit = EditText(this).apply {
             setText("Meu desenho")
             setTextColor(primaryText)
             hint = "Nome do projeto"
+            singleLine = true
         }
+        content.addView(edit)
+        content.addView(text("FORMATO DO CANVAS", 8f, muted, true, true).apply {
+            setPadding(0, dp(15), 0, dp(4))
+        })
+
+        val options = listOf(
+            "Retrato — 1800 × 2400" to (1800 to 2400),
+            "Quadrado — 1800 × 1800" to (1800 to 1800),
+            "Story — 1080 × 1920" to (1080 to 1920),
+            "Paisagem — 2400 × 1600" to (2400 to 1600)
+        )
+        var selectedDimensions = options.first().second
+        val group = RadioGroup(this).apply {
+            orientation = RadioGroup.VERTICAL
+        }
+        options.forEachIndexed { index, option ->
+            val radio = RadioButton(this).apply {
+                id = View.generateViewId()
+                text = option.first
+                textSize = 11f
+                setTextColor(primaryText)
+                buttonTintList = ColorStateList.valueOf(accent)
+                isChecked = index == 0
+                setOnClickListener { selectedDimensions = option.second }
+            }
+            group.addView(radio, RadioGroup.LayoutParams(-1, dp(42)))
+        }
+        content.addView(group)
+
         AlertDialog.Builder(this)
             .setTitle("Novo desenho")
-            .setMessage("Crie um projeto local para começar.")
-            .setView(edit)
+            .setView(content)
             .setNegativeButton("Cancelar", null)
             .setPositiveButton("Criar") { _, _ ->
                 val requestedName = edit.text.toString().trim().ifBlank { "Meu desenho" }
                 projectName = uniqueProjectName(requestedName)
+                canvasWidth = selectedDimensions.first
+                canvasHeight = selectedDimensions.second
                 getSharedPreferences("biriri-settings", MODE_PRIVATE).edit()
                     .putString("last-project", projectName).apply()
                 drawingSurface = null
@@ -913,6 +954,13 @@ class MainActivity : Activity() {
     }
 
     private fun openProject(file: File) {
+        val dimensions = DrawingSurfaceView.readDocumentDimensions(file)
+        if (dimensions == null) {
+            Toast.makeText(this, "Esse arquivo de projeto está inválido.", Toast.LENGTH_LONG).show()
+            return
+        }
+        canvasWidth = dimensions.first
+        canvasHeight = dimensions.second
         projectName = file.nameWithoutExtension.replace('_', ' ')
         getSharedPreferences("biriri-settings", MODE_PRIVATE).edit()
             .putString("last-project", projectName).apply()
