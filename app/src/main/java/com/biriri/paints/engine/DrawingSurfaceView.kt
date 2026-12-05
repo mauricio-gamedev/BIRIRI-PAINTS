@@ -1053,7 +1053,7 @@ class DrawingSurfaceView(
                     } else {
                         LayerBlendMode.NORMAL
                     }
-                    val isSelectionLayer = if (fileVersion >= 5) input.readBoolean() else false
+                    val isSelectionLayer = if (fileVersion >= 6) input.readBoolean() else false
                     val strokeCount = input.readInt().coerceIn(0, MAX_STROKES_PER_LAYER)
                     val layer = DrawingLayer(
                         id, name, visible, opacity, locked,
@@ -1115,8 +1115,8 @@ class DrawingSurfaceView(
                 layers.clear()
 
                 // Every document has exactly one dedicated selection-mask row.
-                // Older .bpaint files receive it automatically; v5 blue-sketch
-                // layers are migrated to the new selection-mask behavior.
+                // Older .bpaint files receive the selection row automatically. The v5
+                // blue-ink layer is preserved as artwork instead of being reinterpreted.
                 var generatedId = max(loadedNext, (loadedLayers.maxOfOrNull { it.id } ?: 0) + 1)
                 val normalLayers = loadedLayers.filterNot { it.isSelectionLayer }.toMutableList()
                 val selectionLayer = loadedLayers.firstOrNull { it.isSelectionLayer }
@@ -1130,7 +1130,6 @@ class DrawingSurfaceView(
                 }
                 layers.addAll(normalLayers)
                 selectionLayer.name = "Seleção de Camada"
-                selectionLayer.visible = selectionLayer.visible
                 selectionLayer.locked = false
                 selectionLayer.blendMode = LayerBlendMode.NORMAL
                 layers.add(selectionLayer)
@@ -1347,7 +1346,7 @@ class DrawingSurfaceView(
 
     private fun drawSelectionMarchingAnts(canvas: Canvas, layer: DrawingLayer) {
         val path = selectionOutlinePath(layer)
-        if (path.isEmpty) return
+        if (path.isEmpty()) return
 
         val scale = documentScale().coerceAtLeast(0.0001f)
         val dashPx = dp(7f)
