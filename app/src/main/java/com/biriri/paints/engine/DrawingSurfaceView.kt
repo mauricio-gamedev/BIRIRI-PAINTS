@@ -34,7 +34,8 @@ class DrawingSurfaceView(
         ERASER,
         LINE,
         RECTANGLE,
-        ELLIPSE
+        ELLIPSE,
+        EYEDROPPER
     }
 
     data class LayerInfo(
@@ -86,6 +87,7 @@ class DrawingSurfaceView(
 
     var onDocumentChanged: (() -> Unit)? = null
     var onViewportChanged: ((Int) -> Unit)? = null
+    var onColorPicked: ((Int) -> Unit)? = null
 
     private val layers = mutableListOf(DrawingLayer(1, "Desenho 1"))
     private var currentLayerId = 1
@@ -186,6 +188,13 @@ class DrawingSurfaceView(
     override fun onTouchEvent(event: MotionEvent): Boolean {
         when (event.actionMasked) {
             MotionEvent.ACTION_DOWN -> {
+                if (selectedTool == Tool.EYEDROPPER) {
+                    toDocumentPoint(event.x, event.y)?.let { point ->
+                        onColorPicked?.invoke(sampleColorAt(point.first, point.second))
+                    }
+                    performClick()
+                    return true
+                }
                 activePointerId = event.getPointerId(0)
                 inViewportGesture = false
                 parent?.requestDisallowInterceptTouchEvent(true)
@@ -618,6 +627,26 @@ class DrawingSurfaceView(
     private fun notifyDocumentChanged() {
         onDocumentChanged?.invoke()
         postInvalidateOnAnimation()
+    }
+
+    private fun sampleColorAt(x: Float, y: Float): Int {
+        val pixel = Bitmap.createBitmap(1, 1, Bitmap.Config.ARGB_8888)
+        val sampleCanvas = Canvas(pixel)
+        sampleCanvas.drawColor(paperColorArgb)
+        sampleCanvas.translate(-x, -y)
+        layers.forEach { layer ->
+            if (!layer.visible || layer.opacity <= 0f) return@forEach
+            layerPaint.alpha = (layer.opacity * 255f).toInt().coerceIn(0, 255)
+            sampleCanvas.drawBitmap(
+                layerBitmap(layer),
+                null,
+                RectF(0f, 0f, canvasWidth.toFloat(), canvasHeight.toFloat()),
+                layerPaint
+            )
+        }
+        val color = pixel.getPixel(0, 0)
+        pixel.recycle()
+        return color
     }
 
     private fun documentScale(): Float {
