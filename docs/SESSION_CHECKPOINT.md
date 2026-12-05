@@ -25,7 +25,8 @@ Project: BIRIRI PAINTS
 
 ## Validation
 - Previous baseline commit 35933f22818c0ac45d6f96d1abf8281bcf362070 passed GitHub Actions unit tests and debug APK assembly, with artifact upload.
-- This portrait/AMOLED commit still requires its own CI run and physical-device validation.
+- Portrait/AMOLED implementation commit: 08920c17fd35b1db344dcd925c1b6b8065173aa9.
+- A follow-up checkpoint commit triggers CI for the updated branch; physical-device validation is still pending.
 
 ## Known gaps
 - Multi-touch zoom/pan, stylus tilt, palm rejection, stabilization, real layers, project saving, and animation are not implemented.
