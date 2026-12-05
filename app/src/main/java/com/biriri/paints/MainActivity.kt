@@ -1130,7 +1130,6 @@ class MainActivity : Activity() {
         }
         footerAction("Duplicar") {
             dialog.dismiss()
-            val selected = surface.layerInfo().firstOrNull { it.isCurrent }
             if (surface.layerInfo().size >= 8) {
                 Toast.makeText(this, "Limite de 8 camadas nesta versão.", Toast.LENGTH_SHORT).show()
             } else surface.duplicateCurrentLayer()
@@ -1301,6 +1300,10 @@ class MainActivity : Activity() {
             }
             row.addView(text(title, 8f, muted, true, true), LinearLayout.LayoutParams(dp(35), -2))
             val seek = SeekBar(this).apply {
+                if (label == "BRANCO") {
+                    min = 1
+                    whiteSeekBar = this
+                }
                 max = maxValue
                 progress = initial.coerceIn(0, maxValue)
                 progressTintList = ColorStateList.valueOf(accent)
@@ -1693,7 +1696,12 @@ class MainActivity : Activity() {
                 when (which) {
                     0 -> {
                         val imported = surface.importBitmapAsLayer(
-                            source, "Referência", opacity = 0.38f, locked = true
+                            source,
+                            "Referência",
+                            opacity = 0.38f,
+                            locked = true,
+                            selectAfterImport = false,
+                            insertBelowCurrent = true
                         )
                         source.recycle()
                         if (imported) {
@@ -1750,9 +1758,10 @@ class MainActivity : Activity() {
         val whiteValue = text("238", 8f, accentBright, true, false)
         val midValue = text("150", 8f, accentBright, true, false)
 
+        var whiteSeekBar: SeekBar? = null
         fun currentLevels(): LineArtLevels = LineArtLevels(
             blackPoint = blackPoint.coerceIn(0, 254),
-            whitePoint = whitePoint.coerceAtLeast((blackPoint + 1).coerceAtMost(255)).coerceIn(1, 255),
+            whitePoint = whitePoint.coerceIn((blackPoint + 1).coerceAtMost(255), 255),
             midpoint = midpoint.coerceIn(0, 255)
         )
 
@@ -1797,7 +1806,14 @@ class MainActivity : Activity() {
             content.addView(row)
         }
 
-        levelRow("PRETO", 254, blackPoint, blackValue) { blackPoint = it }
+        levelRow("PRETO", 254, blackPoint, blackValue) {
+            blackPoint = it
+            val minimumWhite = (blackPoint + 1).coerceAtMost(255)
+            whiteSeekBar?.let { seek ->
+                seek.min = minimumWhite
+                if (whitePoint < minimumWhite) seek.progress = minimumWhite
+            }
+        }
         levelRow("BRANCO", 255, whitePoint, whiteValue) { whitePoint = it }
         levelRow("MEIO-TOM", 255, midpoint, midValue) { midpoint = it }
         refreshPreview()
