@@ -44,7 +44,7 @@ Open the project in Android Studio with JDK 17 and Android SDK 36. GitHub Action
 ## Engineering
 
 - Package: com.biriri.paints
-- Version: 0.6.0 / versionCode 6
+- Version: 0.6.3 / versionCode 9
 - Min SDK: 26
 - Target SDK: 36
 - App architecture: native Android UI; no Compose runtime in the startup path.
@@ -57,3 +57,15 @@ Open the project in Android Studio with JDK 17 and Android SDK 36. GitHub Action
 - Gallery imports now stage the selected content URI to a temporary file once before decoding, instead of opening the provider stream twice. Import size is capped at 80 MB and errors identify image import separately from export.
 - PNG export now falls back to Android's document picker if MediaStore cannot create or publish the image.
 - Image import adds a one-tap manual tracing setup: locked image base at the bottom, transparent Contorno layer at the top, and Cores layer between them.
+
+
+## 0.6.3 — ibis-style Selection Layer (Stage 1 correction)
+
+- Replaces the previous blue-ink interpretation with a dedicated, permanent `Seleção de Camada` row at the top of the stack.
+- The layer stores a white/transparent alpha mask. Blue is only the editing overlay while the Selection Layer is active; when the user selects a normal art layer, its boundary is displayed with animated black/white marching ants.
+- Brush and eraser edit the mask. Fill, eyedropper, shape tools, and normal artwork color selection do not paint into the selection mask.
+- The special row cannot be deleted, renamed, locked, or reordered. It can be hidden, shown, and cleared. Normal art layers remain reorderable beneath it; there are up to eight art layers plus the fixed selection row.
+- Normal artwork strokes capture the active selection mask revision. Each stroke stays clipped to the mask that existed when it was made, even if the selection is later edited or cleared. The mask is snapshotted once per revision and shared by strokes from that revision.
+- The selection mask and its historical snapshots are persisted in `.bpaint` v7. Older v1–v4 files receive an empty selection row. A v5 blue-ink layer is preserved as normal artwork during migration so existing blue drawing data is not silently converted or omitted.
+- The special Selection Layer is excluded from flattened and per-layer PNG export.
+- The implementation is original and uses ibisPaint as a behavioral reference only; no proprietary ibisPaint code, assets, brushes, or UI artwork are copied.
