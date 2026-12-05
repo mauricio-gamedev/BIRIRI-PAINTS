@@ -903,6 +903,7 @@ class MainActivity : Activity() {
 
     private fun showLayersDialog() {
         val surface = drawingSurface ?: return
+        hideEditorDock()
         lateinit var dialog: AlertDialog
         val content = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
