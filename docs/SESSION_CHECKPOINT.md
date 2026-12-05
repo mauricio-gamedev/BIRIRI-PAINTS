@@ -1,7 +1,7 @@
 # Session checkpoint
 
 Date: 2026-12-05  
-Branch: feat/creative-studio-rebuild  
+Branch: feat/editor-toolbar-expansion  
 Project: BIRIRI PAINTS  
 Version: 0.4.0 / versionCode 4
 
@@ -97,7 +97,7 @@ Rebuild the drawing application as a full mobile creative studio inspired by the
 - Application ID remains com.biriri.paints.
 - Version advanced to 0.4.0 / versionCode 4.
 - Gradle now declares the debug signing config once and explicitly uses the existing private CI debug keystore.
-- The 0.3.0 APK from Actions run #108 was inspected: its APK signing certificate SHA-256 matches the certificate fingerprint of the cached key. Therefore 0.4.0 built by this same workflow should update over the tested 0.3.0 installation, preserving local data. This still depends on retaining the private Actions cache and signing setup.
+- The 0.3.0 APK from Actions run #108 was inspected: its APK signing certificate SHA-256 matches the certificate fingerprint of the cached key. The 0.4.0 workflow must compare the APK certificate against the same key before upload. GitHub Actions cache is not an absolute permanent secret store and can be evicted; pin the expected public certificate fingerprint in CI so cache loss fails the build rather than silently creating an incompatible APK. For long-term release signing, migrate the private keystore to an encrypted repository secret or external secret store.
 - Never generate a replacement debug key, change the application ID, or commit the keystore.
 
 ### Validation status
