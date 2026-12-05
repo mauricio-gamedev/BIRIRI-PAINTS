@@ -31,9 +31,11 @@ Rebuild the drawing application as a full mobile creative studio inspired by the
 - Document-coordinate drawing with two-finger pinch zoom and pan.
 - Pen, Pencil, and Marker brush presets.
 - Brush size, opacity, stabilizer, pressure toggle, and custom hex colors.
-- Brush, Eraser, Line, Rectangle, and Ellipse tools.
+- Brush, Eraser, Line, Rectangle, Ellipse, Eyedropper, and contiguous Fill tools.
 - Editable raster stroke layers: create, select, duplicate, delete, reorder, rename, visibility, lock, opacity, and Normal/Multiply/Screen/Add blending.
 - Per-layer raster bitmap cache to avoid replaying all points on every redraw.
+- Global undo/redo across strokes and layer creation.
+- Fill samples the visible composite, finds the contiguous region with bounded pixel memory, and inserts the fill bitmap below the active line-art layer.
 - Versioned local binary project save/load and Activity-pause autosave.
 - PNG export through Android's document picker.
 - Unit tests for brush settings and stroke pressure behavior.
@@ -55,7 +57,7 @@ Rebuild the drawing application as a full mobile creative studio inspired by the
 
 ## Not yet implemented
 
-- Flood fill, lasso/magic-wand selection, and transform handles.
+- Lasso/magic-wand selection and transform handles.
 - Smudge, blur, non-destructive filters, blending modes, clipping, alpha lock, and layer folders.
 - Texture/custom brush engine, material library, screen tones, rulers/perspective/symmetry.
 - Vector paths/layers, editable text, manga panels.
