@@ -61,7 +61,9 @@ class DrawingSurfaceView(
         var visible: Boolean = true,
         var opacity: Float = 1f,
         var locked: Boolean = false,
-        val strokes: MutableList<InkStroke> = mutableListOf()
+        val strokes: MutableList<InkStroke> = mutableListOf(),
+        var cachedBitmap: Bitmap? = null,
+        var cacheDirty: Boolean = true
     )
 
     val canvasWidth: Int = documentWidth.coerceIn(256, 4096)
@@ -154,19 +156,24 @@ class DrawingSurfaceView(
         layers.forEach { layer ->
             if (!layer.visible || layer.opacity <= 0f) return@forEach
             layerPaint.alpha = (layer.opacity * 255f).toInt().coerceIn(0, 255)
-            val saveLayer = canvas.saveLayer(
-                0f, 0f, canvasWidth.toFloat(), canvasHeight.toFloat(), layerPaint
+            val bitmap = layerBitmap(layer)
+            canvas.drawBitmap(
+                bitmap,
+                null,
+                RectF(0f, 0f, canvasWidth.toFloat(), canvasHeight.toFloat()),
+                layerPaint
             )
-            layer.strokes.forEach { drawStroke(canvas, it) }
             if (layer.id == currentLayerId) {
                 val points = activePoints
                 val settings = activeSettings
                 val tool = activeTool
                 if (points != null && settings != null && tool != null) {
-                    drawStroke(canvas, InkStroke(points, settings, tool))
+                    drawStroke(
+                        canvas,
+                        InkStroke(points, settings.copy(opacity = settings.opacity * layer.opacity), tool)
+                    )
                 }
             }
-            canvas.restoreToCount(saveLayer)
         }
         canvas.restore()
     }
@@ -288,6 +295,7 @@ class DrawingSurfaceView(
         val layer = currentLayer()
         if (layer.strokes.isEmpty()) return
         val stroke = layer.strokes.removeAt(layer.strokes.lastIndex)
+        layer.cacheDirty = true
         undoneStrokes.add(UndoEntry(layer.id, stroke))
         invalidate()
         onDocumentChanged?.invoke()
@@ -298,11 +306,13 @@ class DrawingSurfaceView(
         val entry = undoneStrokes.removeAt(undoneStrokes.lastIndex)
         val layer = layers.firstOrNull { it.id == entry.layerId } ?: currentLayer()
         layer.strokes.add(entry.stroke)
+        layer.cacheDirty = true
         invalidate()
         onDocumentChanged?.invoke()
     }
 
     fun addLayer() {
+        if (layers.size >= MAX_LAYERS) return
         val layer = DrawingLayer(nextLayerId++, "Camada ${layers.size + 1}")
         val index = layers.indexOfFirst { it.id == currentLayerId }.coerceAtLeast(0)
         layers.add(index + 1, layer)
@@ -312,6 +322,7 @@ class DrawingSurfaceView(
     }
 
     fun duplicateCurrentLayer() {
+        if (layers.size >= MAX_LAYERS) return
         val source = currentLayer()
         val copy = DrawingLayer(
             id = nextLayerId++,
@@ -332,7 +343,7 @@ class DrawingSurfaceView(
         if (layers.size <= 1) return
         val index = layers.indexOfFirst { it.id == currentLayerId }
         if (index < 0) return
-        layers.removeAt(index)
+        layers.removeAt(index).cachedBitmap?.recycle()
         currentLayerId = layers[max(0, index - 1)].id
         undoneStrokes.clear()
         invalidate()
@@ -487,6 +498,7 @@ class DrawingSurfaceView(
                 }
                 val loadedCurrent = input.readInt()
                 val loadedNext = input.readInt()
+                layers.forEach { it.cachedBitmap?.recycle() }
                 layers.clear()
                 layers.addAll(loadedLayers.ifEmpty { listOf(DrawingLayer(1, "Desenho 1")) })
                 currentLayerId = loadedCurrent.takeIf { id -> layers.any { it.id == id } } ?: layers.last().id
@@ -506,17 +518,32 @@ class DrawingSurfaceView(
         output.drawColor(paperColorArgb)
         layers.filter { it.visible && it.opacity > 0f }.forEach { layer ->
             layerPaint.alpha = (layer.opacity * 255f).toInt().coerceIn(0, 255)
-            val saveLayer = output.saveLayer(
-                0f, 0f, canvasWidth.toFloat(), canvasHeight.toFloat(), layerPaint
+            output.drawBitmap(
+                layerBitmap(layer),
+                null,
+                RectF(0f, 0f, canvasWidth.toFloat(), canvasHeight.toFloat()),
+                layerPaint
             )
-            layer.strokes.forEach { drawStroke(output, it) }
-            output.restoreToCount(saveLayer)
         }
         return bitmap
     }
 
     private fun currentLayer(): DrawingLayer =
         layers.firstOrNull { it.id == currentLayerId } ?: layers.last()
+
+    private fun layerBitmap(layer: DrawingLayer): Bitmap {
+        val existing = layer.cachedBitmap
+        if (existing != null && !existing.isRecycled && !layer.cacheDirty) return existing
+
+        if (existing != null && !existing.isRecycled) existing.eraseColor(android.graphics.Color.TRANSPARENT)
+        val bitmap = existing ?: Bitmap.createBitmap(canvasWidth, canvasHeight, Bitmap.Config.ARGB_8888)
+        val layerCanvas = Canvas(bitmap)
+        layerCanvas.drawColor(android.graphics.Color.TRANSPARENT, PorterDuff.Mode.CLEAR)
+        layer.strokes.forEach { drawStroke(layerCanvas, it) }
+        layer.cachedBitmap = bitmap
+        layer.cacheDirty = false
+        return bitmap
+    }
 
     private fun notifyDocumentChanged() {
         onDocumentChanged?.invoke()
@@ -570,6 +597,7 @@ class DrawingSurfaceView(
         val layer = currentLayer()
         if (!layer.locked && !points.isNullOrEmpty() && settings != null && tool != null) {
             layer.strokes.add(InkStroke(points.toList(), settings, tool))
+            layer.cacheDirty = true
             undoneStrokes.clear()
             onDocumentChanged?.invoke()
         }
