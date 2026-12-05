@@ -138,8 +138,8 @@ BIRIRI adaptation:
 
 ### Not yet implemented
 - Separate project gallery and multiple documents.
-- Image import and image-backed layers.
-- Flood fill and color sampling.
+- Flood fill and color sampling are not implemented yet; eyedropper sampling is implemented.
+- Image import is implemented as an embedded raster layer.
 - Lasso/magic-wand selection and transform handles.
 - Smudge, blur, non-destructive filters, blend modes, clipping, alpha lock, and layer folders.
 - Brush texture engine, custom brush editor, imported materials, screen tones, and reference window.
