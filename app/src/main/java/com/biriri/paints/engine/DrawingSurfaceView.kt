@@ -1325,7 +1325,12 @@ class DrawingSurfaceView(
             val maskPaint = Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG).apply {
                 xfermode = PorterDuffXfermode(PorterDuff.Mode.DST_IN)
             }
+            patchCanvas.save()
+            // The stroke patch canvas is translated into document coordinates.
+            // Cancel that translation while mapping the matching mask crop.
+            patchCanvas.translate(left.toFloat(), top.toFloat())
             patchCanvas.drawBitmap(selectionMask, sourceBounds, patchBounds, maskPaint)
+            patchCanvas.restore()
             maskPaint.xfermode = null
 
             val compositePaint = if (isEraser) {
