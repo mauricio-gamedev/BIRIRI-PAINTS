@@ -26,7 +26,9 @@ import java.io.File
 import java.io.FileInputStream
 import java.io.FileOutputStream
 import kotlin.math.atan2
+import kotlin.math.ceil
 import kotlin.math.cos
+import kotlin.math.floor
 import kotlin.math.hypot
 import kotlin.math.sin
 import kotlin.math.max
@@ -70,7 +72,8 @@ class DrawingSurfaceView(
     private data class InkStroke(
         val points: List<StrokePoint>,
         val settings: BrushSettings,
-        val tool: Tool
+        val tool: Tool,
+        val selectionSnapshotId: Int = 0
     )
 
     private class DrawingLayer(
@@ -119,6 +122,11 @@ class DrawingSurfaceView(
     private var nextLayerId = 3
     private var selectionOutlineCache: Path? = null
     private var selectionOutlineDirty = true
+    private val selectionSnapshots = mutableMapOf<Int, ByteArray>()
+    private var nextSelectionSnapshotId = 1
+    private var selectionMaskRevision = 0
+    private var lastSelectionSnapshotRevision = -1
+    private var currentSelectionSnapshotId = 0
     private val undoHistory = mutableListOf<HistoryEntry>()
     private val redoHistory = mutableListOf<HistoryEntry>()
 
@@ -390,7 +398,11 @@ class DrawingSurfaceView(
                 if (index < 0) return
                 layer.strokes.removeAt(index)
                 layer.cacheDirty = true
-                if (layer.isSelectionLayer) selectionOutlineDirty = true
+                if (layer.isSelectionLayer) {
+                    selectionMaskRevision++
+                    selectionOutlineDirty = true
+                    lastSelectionSnapshotRevision = -1
+                }
                 redoHistory.add(action)
             }
             is HistoryEntry.LayerAdded -> {
@@ -418,7 +430,11 @@ class DrawingSurfaceView(
                 val layer = layers.firstOrNull { it.id == action.layerId } ?: return
                 layer.strokes.add(action.stroke)
                 layer.cacheDirty = true
-                if (layer.isSelectionLayer) selectionOutlineDirty = true
+                if (layer.isSelectionLayer) {
+                    selectionMaskRevision++
+                    selectionOutlineDirty = true
+                    lastSelectionSnapshotRevision = -1
+                }
             }
             is HistoryEntry.LayerAdded -> {
                 val layer = action.layer
@@ -452,6 +468,8 @@ class DrawingSurfaceView(
         val selectionLayer = layers.firstOrNull { it.isSelectionLayer } ?: return false
         if (selectionLayer.strokes.isEmpty()) return false
         selectionLayer.strokes.clear()
+        selectionMaskRevision++
+        lastSelectionSnapshotRevision = -1
         undoHistory.removeAll { action ->
             when (action) {
                 is HistoryEntry.StrokeAdded -> action.layerId == selectionLayer.id
@@ -983,6 +1001,7 @@ class DrawingSurfaceView(
                     out.writeFloat(stroke.settings.stabilizer)
                     out.writeInt(stroke.settings.kind.ordinal)
                     out.writeFloat(stroke.settings.fastStrokeCorrection)
+                    out.writeInt(stroke.selectionSnapshotId)
                     out.writeInt(stroke.points.size)
                     stroke.points.forEach { point ->
                         out.writeFloat(point.x)
@@ -992,6 +1011,13 @@ class DrawingSurfaceView(
                     }
                 }
             }
+            out.writeInt(selectionSnapshots.size)
+            selectionSnapshots.toSortedMap().forEach { (snapshotId, snapshotBytes) ->
+                out.writeInt(snapshotId)
+                out.writeInt(snapshotBytes.size)
+                out.write(snapshotBytes)
+            }
+            out.writeInt(nextSelectionSnapshotId)
             out.writeInt(currentLayerId)
             out.writeInt(nextLayerId)
         }
@@ -1044,6 +1070,7 @@ class DrawingSurfaceView(
                         val stabilizer = input.readFloat().coerceIn(0f, 100f)
                         val kind = BrushKind.entries.getOrElse(input.readInt()) { BrushKind.PEN }
                         val fastCorrection = if (fileVersion >= 4) input.readFloat().coerceIn(0f, 100f) else 18f
+                        val selectionSnapshotId = if (fileVersion >= 7) input.readInt().coerceAtLeast(0) else 0
                         val pointCount = input.readInt().coerceIn(0, MAX_POINTS_PER_STROKE)
                         val points = ArrayList<StrokePoint>(pointCount)
                         repeat(pointCount) {
@@ -1061,12 +1088,26 @@ class DrawingSurfaceView(
                                 InkStroke(
                                     points,
                                     BrushSettings(size, color, strokeOpacity, pressure, stabilizer, kind, fastStrokeCorrection = fastCorrection),
-                                    tool
+                                    tool,
+                                    selectionSnapshotId
                                 )
                             )
                         }
                     }
                     loadedLayers.add(layer)
+                }
+                val loadedSnapshots = mutableMapOf<Int, ByteArray>()
+                val loadedNextSnapshotId = if (fileVersion >= 7) {
+                    val snapshotCount = input.readInt().coerceIn(0, MAX_SELECTION_SNAPSHOTS)
+                    repeat(snapshotCount) {
+                        val snapshotId = input.readInt()
+                        val byteCount = input.readInt()
+                        require(byteCount in 1..MAX_SELECTION_SNAPSHOT_BYTES) { "Máscara de seleção inválida." }
+                        loadedSnapshots[snapshotId] = ByteArray(byteCount).also { input.readFully(it) }
+                    }
+                    input.readInt().coerceAtLeast(1)
+                } else {
+                    1
                 }
                 val loadedCurrent = input.readInt()
                 val loadedNext = input.readInt()
@@ -1097,6 +1138,12 @@ class DrawingSurfaceView(
                 currentLayerId = loadedCurrent.takeIf { id -> layers.any { it.id == id } }
                     ?: layers.first { !it.isSelectionLayer }.id
                 nextLayerId = max(generatedId, (layers.maxOfOrNull { it.id } ?: 0) + 1)
+                selectionSnapshots.clear()
+                selectionSnapshots.putAll(loadedSnapshots)
+                nextSelectionSnapshotId = max(loadedNextSnapshotId, (selectionSnapshots.keys.maxOrNull() ?: 0) + 1)
+                selectionMaskRevision = 0
+                lastSelectionSnapshotRevision = -1
+                currentSelectionSnapshotId = 0
                 selectionOutlineCache = null
                 selectionOutlineDirty = true
                 undoHistory.clear()
@@ -1401,10 +1448,21 @@ class DrawingSurfaceView(
             } else {
                 settings
             }
-            val stroke = InkStroke(points.toList(), storedSettings, tool)
+            if (layer.isSelectionLayer) {
+                selectionMaskRevision++
+                selectionOutlineDirty = true
+                lastSelectionSnapshotRevision = -1
+            }
+            val snapshotId = if (layer.isSelectionLayer) 0 else createSelectionSnapshotForNextStroke()
+            if (snapshotId < 0) {
+                activePoints = null
+                activeSettings = null
+                activeTool = null
+                return
+            }
+            val stroke = InkStroke(points.toList(), storedSettings, tool, snapshotId)
             layer.strokes.add(stroke)
             layer.cacheDirty = true
-            if (layer.isSelectionLayer) selectionOutlineDirty = true
             undoHistory.add(HistoryEntry.StrokeAdded(layer.id, stroke))
             redoHistory.clear()
             onDocumentChanged?.invoke()
@@ -1675,8 +1733,11 @@ class DrawingSurfaceView(
         }
 
         private const val FILE_MAGIC = 0x42505054
-        private const val FILE_VERSION = 6
+        private const val FILE_VERSION = 7
         private const val MAX_LAYERS = 9
+        private const val MAX_SELECTION_SNAPSHOTS = 512
+        private const val MAX_SELECTION_SNAPSHOT_BYTES = 25 * 1024 * 1024
+        private const val MAX_SELECTION_SNAPSHOT_TOTAL_BYTES = 48 * 1024 * 1024
         private const val MAX_IMAGE_BYTES = 25 * 1024 * 1024
         private const val MAX_FLOOD_FILL_PIXELS = 6_000_000
         private const val MAX_STROKES_PER_LAYER = 50_000
