@@ -105,6 +105,18 @@ class MainActivity : Activity() {
         super.onPause()
     }
 
+    override fun onBackPressed() {
+        if (drawingSurface != null) {
+            saveProject(silent = true)
+            drawingSurface = null
+            setContentView(buildGallery())
+            hideSystemBars()
+        } else {
+            super.onBackPressed()
+        }
+    }
+
+
     override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
         super.onActivityResult(requestCode, resultCode, data)
         if (requestCode == REQUEST_EXPORT && resultCode == Activity.RESULT_OK) {
@@ -172,7 +184,7 @@ class MainActivity : Activity() {
             addView(text("ATELIÊ DIGITAL", 8f, muted, false, true))
         }
         brandRow.addView(brandTitle, LinearLayout.LayoutParams(0, -2, 1f))
-        brandRow.addView(iconButton("⚙", "Preferências") { showPreferencesDialog() },
+        brandRow.addView(iconButton("⋯", "Preferências") { showPreferencesDialog() },
             LinearLayout.LayoutParams(dp(42), dp(42)))
         root.addView(brandRow)
 
