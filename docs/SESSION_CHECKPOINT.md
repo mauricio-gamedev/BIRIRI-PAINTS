@@ -29,12 +29,12 @@ Project: BIRIRI PAINTS
 ## Known gaps
 - The original Quarto Verde wallpaper, poster, and blur images are not yet copied into the repository; see docs/THEME_ASSETS.md.
 - Font files are not included in the supplied archive. System typography fallbacks are temporary.
-- No build has been run in this environment because the Android SDK and Gradle distribution are not installed here. CI must confirm compilation.
-- Touch latency and stroke fidelity still require measurements on the physical Galaxy S21 FE.
+- The first CI attempt stopped at Android SDK setup because the action requested the obsolete SDK package named tools. The workflow was updated to request platform-tools only; the build/test steps have not yet completed.
+- Touch latency and stroke fidelity still require measurements on the target physical device.
 - Multi-touch zoom, stylus tilt, palm rejection, stabilization, layers, project saving, and animation are not implemented.
 
 ## Next work
-1. Run Android CI and fix any build or test failures.
+1. Confirm Android CI can install SDK 36, run unit tests, and assemble the debug APK.
 2. Integrate the original Quarto Verde wallpaper animation and included image assets without altering their artwork.
 3. Validate touch sampling and rendering on a physical device.
 4. Add zoom/pan, stylus support, brush presets, and a persistent layer model.
