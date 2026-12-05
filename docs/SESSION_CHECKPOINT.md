@@ -13,8 +13,8 @@ Project: BIRIRI PAINTS
 - Native Android app using Kotlin, Jetpack Compose, and a dedicated native Android drawing View.
 - Landscape-first workspace.
 - Package: com.biriri.paints.
-- Min SDK 26, compile SDK 37, target SDK 36.
-- Compose BOM 2026.08.00 is used to stay on the stable Compose 1.12 generation that targets API 37. The November BOM pulled Compose 1.13 dependencies requiring API 37.1, beyond AGP 9.5's documented API 37 maximum.
+- Min SDK 26, compile SDK 36, target SDK 36.
+- Compose BOM 2026.06.01 pins the stable Compose 1.11 generation, which stays compatible with compile SDK 36. Compose 1.12 and newer require API 37; the SDK Manager in CI does not currently expose the `platforms;android-37` package.
 - Target SDK remains 36 until runtime behavior is deliberately validated.
 - Quarto Verde palette is centralized in QuartoVerdeTheme.kt.
 - No generated or procedural decorative artwork.
@@ -31,12 +31,12 @@ Project: BIRIRI PAINTS
 ## Known gaps
 - The original Quarto Verde wallpaper, poster, and blur images are not yet copied into the repository; see docs/THEME_ASSETS.md.
 - Font files are not included in the supplied archive. System typography fallbacks are temporary.
-- Previous CI runs reached Android SDK setup and Gradle dependency validation. The latest failed because the Compose 2026.11 BOM required compileSdk 37.1 while the project was set to 36. The build now uses compileSdk 37 and Compose BOM 2026.08.00. The next CI run must verify compilation and tests.
+- CI previously exposed three separate issues: Kotlin plugin setup, Compose/compile SDK mismatch, and one Kotlin assignment error. The attempt to install API 37 then failed because SDK Manager could not find `platforms;android-37`. Configuration has now returned to API 36 with Compose BOM 2026.06.01; the next CI run must verify compilation and tests.
 - Touch latency and stroke fidelity still require measurements on the target physical device.
 - Multi-touch zoom, stylus tilt, palm rejection, stabilization, layers, project saving, and animation are not implemented.
 
 ## Next work
-1. Confirm Android CI can install SDK 37, run unit tests, and assemble the debug APK.
+1. Confirm Android CI can install SDK 36, run unit tests, and assemble the debug APK.
 2. Integrate the original Quarto Verde wallpaper animation and included image assets without altering their artwork.
 3. Validate touch sampling and rendering on a physical device.
 4. Add zoom/pan, stylus support, brush presets, and a persistent layer model.
