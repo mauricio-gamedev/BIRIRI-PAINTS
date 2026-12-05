@@ -4,11 +4,11 @@ on:
   push:
     branches:
       - main
-      - "feat/**"
       - "fix/**"
   pull_request:
     branches:
       - main
+      - "feat/creative-studio-rebuild"
 
 jobs:
   build:
