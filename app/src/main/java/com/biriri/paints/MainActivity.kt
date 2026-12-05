@@ -1051,12 +1051,20 @@ class MainActivity : Activity() {
             },
             LinearLayout.LayoutParams(0, dp(39), 1f)
         )
-        header.addView(iconButton("+", "Adicionar camada") {
+        header.addView(iconButton("+", "Adicionar camada normal") {
             dialog.dismiss()
             if (surface.layerInfo().size >= 8) {
                 Toast.makeText(this, "Limite de 8 camadas nesta versão.", Toast.LENGTH_SHORT).show()
             } else {
                 surface.addLayer()
+            }
+            refreshDocumentStatus()
+            showLayersDialog()
+        }, LinearLayout.LayoutParams(dp(38), dp(36)))
+        header.addView(iconButton("✎", "Criar ou selecionar rascunho azul") {
+            dialog.dismiss()
+            if (!surface.addSketchLayer()) {
+                Toast.makeText(this, "Limite de 8 camadas. Exclua uma camada antes de criar o rascunho.", Toast.LENGTH_LONG).show()
             }
             refreshDocumentStatus()
             showLayersDialog()
@@ -1117,11 +1125,19 @@ class MainActivity : Activity() {
                 addView(text(
                     layer.name,
                     9f,
-                    if (layer.isCurrent) accentBright else primaryText,
+                    when {
+                        layer.isSketchLayer -> 0xFF2979FF.toInt()
+                        layer.isCurrent -> accentBright
+                        else -> primaryText
+                    },
                     layer.isCurrent,
                     false
                 ).apply { maxLines = 1 })
-                val type = if (layer.isImageLayer) "IMAGEM" else "TRAÇOS"
+                val type = when {
+                    layer.isSketchLayer -> "RASCUNHO AZUL • NÃO EXPORTA"
+                    layer.isImageLayer -> "IMAGEM"
+                    else -> "TRAÇOS"
+                }
                 addView(text(
                     "$type  •  ${(layer.opacity * 100).toInt()}%  •  ${blendShortLabel(layer.blendMode)}",
                     7f, muted, false, false
