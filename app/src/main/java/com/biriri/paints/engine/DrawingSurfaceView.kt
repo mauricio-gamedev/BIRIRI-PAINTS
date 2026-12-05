@@ -1044,9 +1044,32 @@ class DrawingSurfaceView(
                 val loadedNext = input.readInt()
                 layers.forEach { it.cachedBitmap?.recycle() }
                 layers.clear()
-                layers.addAll(loadedLayers.ifEmpty { listOf(DrawingLayer(1, "Desenho 1")) })
-                currentLayerId = loadedCurrent.takeIf { id -> layers.any { it.id == id } } ?: layers.last().id
-                nextLayerId = max(loadedNext, (layers.maxOfOrNull { it.id } ?: 0) + 1)
+
+                // Every document has exactly one dedicated selection-mask row.
+                // Older .bpaint files receive it automatically; v5 blue-sketch
+                // layers are migrated to the new selection-mask behavior.
+                val normalLayers = loadedLayers.filterNot { it.isSelectionLayer }.toMutableList()
+                val selectionLayer = loadedLayers.firstOrNull { it.isSelectionLayer }
+                    ?: DrawingLayer(
+                        id = max(loadedNext, (loadedLayers.maxOfOrNull { it.id } ?: 0) + 1),
+                        name = "Seleção de Camada",
+                        isSelectionLayer = true
+                    )
+                layers.addAll(normalLayers)
+                if (layers.isEmpty()) {
+                    layers.add(DrawingLayer(1, "Camada 1"))
+                }
+                selectionLayer.name = "Seleção de Camada"
+                selectionLayer.visible = selectionLayer.visible
+                selectionLayer.locked = false
+                selectionLayer.blendMode = LayerBlendMode.NORMAL
+                layers.add(selectionLayer)
+
+                currentLayerId = loadedCurrent.takeIf { id -> layers.any { it.id == id } }
+                    ?: layers.first { !it.isSelectionLayer }.id
+                nextLayerId = max(max(loadedNext, (layers.maxOfOrNull { it.id } ?: 0) + 1), 1)
+                selectionOutlineCache = null
+                selectionOutlineDirty = true
                 undoHistory.clear()
                 layers.forEach { layer ->
                     layer.strokes.forEach { stroke ->
