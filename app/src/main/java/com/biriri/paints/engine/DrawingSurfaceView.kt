@@ -1,24 +1,71 @@
 package com.biriri.paints.engine
 
 import android.content.Context
+import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.graphics.Paint
+import android.graphics.Path
+import android.graphics.PorterDuff
+import android.graphics.PorterDuffXfermode
+import android.graphics.RectF
 import android.view.MotionEvent
 import android.view.View
+import java.io.BufferedInputStream
+import java.io.BufferedOutputStream
+import java.io.DataInputStream
+import java.io.DataOutputStream
+import java.io.File
+import java.io.FileInputStream
+import java.io.FileOutputStream
+import kotlin.math.hypot
+import kotlin.math.max
+import kotlin.math.min
 
 class DrawingSurfaceView(
     context: Context,
-    private val paperColorArgb: Int
+    private val paperColorArgb: Int,
+    documentWidth: Int = 1800,
+    documentHeight: Int = 2400
 ) : View(context) {
     enum class Tool {
         BRUSH,
-        ERASER
+        ERASER,
+        LINE,
+        RECTANGLE,
+        ELLIPSE
     }
+
+    data class LayerInfo(
+        val id: Int,
+        val name: String,
+        val visible: Boolean,
+        val opacity: Float,
+        val locked: Boolean,
+        val isCurrent: Boolean
+    )
 
     private data class InkStroke(
         val points: List<StrokePoint>,
-        val settings: BrushSettings
+        val settings: BrushSettings,
+        val tool: Tool
     )
+
+    private data class UndoEntry(
+        val layerId: Int,
+        val stroke: InkStroke
+    )
+
+    private class DrawingLayer(
+        val id: Int,
+        var name: String,
+        var visible: Boolean = true,
+        var opacity: Float = 1f,
+        var locked: Boolean = false,
+        val strokes: MutableList<InkStroke> = mutableListOf()
+    )
+
+    val canvasWidth: Int = documentWidth.coerceIn(256, 4096)
+    val canvasHeight: Int = documentHeight.coerceIn(256, 4096)
 
     var brushSettings: BrushSettings = BrushSettings()
         set(value) {
@@ -27,85 +74,192 @@ class DrawingSurfaceView(
         }
 
     var selectedTool: Tool = Tool.BRUSH
+        set(value) {
+            field = value
+            invalidate()
+        }
 
-    private val committedStrokes = mutableListOf<InkStroke>()
-    private val undoneStrokes = mutableListOf<InkStroke>()
+    var onDocumentChanged: (() -> Unit)? = null
+    var onViewportChanged: ((Int) -> Unit)? = null
+
+    private val layers = mutableListOf(DrawingLayer(1, "Desenho 1"))
+    private var currentLayerId = 1
+    private var nextLayerId = 2
+    private val undoneStrokes = mutableListOf<UndoEntry>()
+
     private var activePoints: MutableList<StrokePoint>? = null
     private var activeSettings: BrushSettings? = null
+    private var activeTool: Tool? = null
     private var activePointerId: Int = MotionEvent.INVALID_POINTER_ID
-    private val density = resources.displayMetrics.density
+    private var inViewportGesture = false
+
+    private var zoom = 1f
+    private var panX = 0f
+    private var panY = 0f
+    private var previousGestureDistance = 0f
+    private var previousFocusX = 0f
+    private var previousFocusY = 0f
 
     private val strokePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
         style = Paint.Style.STROKE
         strokeCap = Paint.Cap.ROUND
         strokeJoin = Paint.Join.ROUND
     }
+    private val paperPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        color = paperColorArgb
+        style = Paint.Style.FILL
+    }
+    private val layerPaint = Paint(Paint.ANTI_ALIAS_FLAG)
+    private val density = resources.displayMetrics.density
+    private val workspaceColor = 0xFF15111C.toInt()
 
     init {
-        setBackgroundColor(paperColorArgb)
         isFocusable = true
         isFocusableInTouchMode = true
         setLayerType(LAYER_TYPE_HARDWARE, null)
+        contentDescription = "Área de desenho"
     }
 
     override fun onDraw(canvas: Canvas) {
         super.onDraw(canvas)
-        committedStrokes.forEach { drawStroke(canvas, it) }
+        canvas.drawColor(workspaceColor)
 
-        val points = activePoints
-        val settings = activeSettings
-        if (points != null && settings != null) {
-            drawStroke(canvas, InkStroke(points, settings))
+        val scale = documentScale()
+        val originX = documentOriginX(scale)
+        val originY = documentOriginY(scale)
+        val paperBounds = RectF(
+            originX,
+            originY,
+            originX + canvasWidth * scale,
+            originY + canvasHeight * scale
+        )
+
+        val shadowPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = 0x66000000
+            style = Paint.Style.FILL
         }
+        canvas.drawRect(
+            paperBounds.left + dp(2f),
+            paperBounds.top + dp(4f),
+            paperBounds.right + dp(2f),
+            paperBounds.bottom + dp(4f),
+            shadowPaint
+        )
+        canvas.drawRect(paperBounds, paperPaint)
+
+        canvas.save()
+        canvas.translate(originX, originY)
+        canvas.scale(scale, scale)
+
+        layers.forEach { layer ->
+            if (!layer.visible || layer.opacity <= 0f) return@forEach
+            layerPaint.alpha = (layer.opacity * 255f).toInt().coerceIn(0, 255)
+            val saveLayer = canvas.saveLayer(
+                0f, 0f, canvasWidth.toFloat(), canvasHeight.toFloat(), layerPaint
+            )
+            layer.strokes.forEach { drawStroke(canvas, it) }
+            if (layer.id == currentLayerId) {
+                val points = activePoints
+                val settings = activeSettings
+                val tool = activeTool
+                if (points != null && settings != null && tool != null) {
+                    drawStroke(canvas, InkStroke(points, settings, tool))
+                }
+            }
+            canvas.restoreToCount(saveLayer)
+        }
+        canvas.restore()
     }
 
     override fun onTouchEvent(event: MotionEvent): Boolean {
         when (event.actionMasked) {
             MotionEvent.ACTION_DOWN -> {
                 activePointerId = event.getPointerId(0)
+                inViewportGesture = false
                 parent?.requestDisallowInterceptTouchEvent(true)
-                activePoints = mutableListOf()
-                activeSettings = settingsForSelectedTool()
-                appendPoint(event.x, event.y, event.pressure, event.eventTime)
+                val point = toDocumentPoint(event.x, event.y)
+                if (point != null) {
+                    val layer = currentLayer()
+                    if (!layer.locked) {
+                        activePoints = mutableListOf()
+                        activeSettings = brushSettings
+                        activeTool = selectedTool
+                        appendPoint(point.first, point.second, event.pressure, event.eventTime)
+                    }
+                }
+                postInvalidateOnAnimation()
+                return true
+            }
+
+            MotionEvent.ACTION_POINTER_DOWN -> {
+                activePoints = null
+                activeSettings = null
+                activeTool = null
+                activePointerId = MotionEvent.INVALID_POINTER_ID
+                inViewportGesture = true
+                previousGestureDistance = pointerDistance(event)
+                val focus = pointerFocus(event)
+                previousFocusX = focus.first
+                previousFocusY = focus.second
+                parent?.requestDisallowInterceptTouchEvent(true)
                 postInvalidateOnAnimation()
                 return true
             }
 
             MotionEvent.ACTION_MOVE -> {
+                if (event.pointerCount >= 2 || inViewportGesture) {
+                    updateViewportGesture(event)
+                    return true
+                }
+
                 val pointerIndex = event.findPointerIndex(activePointerId)
                 if (pointerIndex < 0) return true
-
                 for (historyIndex in 0 until event.historySize) {
-                    appendPoint(
+                    val point = toDocumentPoint(
                         event.getHistoricalX(pointerIndex, historyIndex),
-                        event.getHistoricalY(pointerIndex, historyIndex),
+                        event.getHistoricalY(pointerIndex, historyIndex)
+                    ) ?: continue
+                    appendPoint(
+                        point.first,
+                        point.second,
                         event.getHistoricalPressure(pointerIndex, historyIndex),
                         event.getHistoricalEventTime(historyIndex)
                     )
                 }
-
-                appendPoint(
-                    event.getX(pointerIndex),
-                    event.getY(pointerIndex),
-                    event.getPressure(pointerIndex),
-                    event.eventTime
-                )
+                val point = toDocumentPoint(event.getX(pointerIndex), event.getY(pointerIndex))
+                if (point != null) {
+                    appendPoint(point.first, point.second, event.getPressure(pointerIndex), event.eventTime)
+                }
                 postInvalidateOnAnimation()
                 return true
             }
 
-            MotionEvent.ACTION_UP -> {
-                val pointerIndex = event.findPointerIndex(activePointerId)
-                if (pointerIndex >= 0) {
-                    appendPoint(
-                        event.getX(pointerIndex),
-                        event.getY(pointerIndex),
-                        event.getPressure(pointerIndex),
-                        event.eventTime
-                    )
+            MotionEvent.ACTION_POINTER_UP -> {
+                inViewportGesture = event.pointerCount > 2
+                if (inViewportGesture && event.pointerCount - 1 >= 2) {
+                    val remaining = pointerFocusExcluding(event, event.actionIndex)
+                    previousFocusX = remaining.first
+                    previousFocusY = remaining.second
+                    previousGestureDistance = pointerDistanceExcluding(event, event.actionIndex)
                 }
-                finishStroke()
-                performClick()
+                parent?.requestDisallowInterceptTouchEvent(false)
+                return true
+            }
+
+            MotionEvent.ACTION_UP -> {
+                if (!inViewportGesture) {
+                    val pointerIndex = event.findPointerIndex(activePointerId)
+                    if (pointerIndex >= 0) {
+                        val point = toDocumentPoint(event.getX(pointerIndex), event.getY(pointerIndex))
+                        if (point != null) {
+                            appendPoint(point.first, point.second, event.getPressure(pointerIndex), event.eventTime)
+                        }
+                    }
+                    finishStroke()
+                    performClick()
+                }
+                inViewportGesture = false
+                activePointerId = MotionEvent.INVALID_POINTER_ID
                 parent?.requestDisallowInterceptTouchEvent(false)
                 postInvalidateOnAnimation()
                 return true
@@ -114,24 +268,14 @@ class DrawingSurfaceView(
             MotionEvent.ACTION_CANCEL -> {
                 activePoints = null
                 activeSettings = null
+                activeTool = null
                 activePointerId = MotionEvent.INVALID_POINTER_ID
-                parent?.requestDisallowInterceptTouchEvent(false)
-                postInvalidateOnAnimation()
-                return true
-            }
-
-            MotionEvent.ACTION_POINTER_DOWN -> {
-                // Multi-touch navigation will be added separately. Do not turn a
-                // second finger into an accidental drawing stroke.
-                activePoints = null
-                activeSettings = null
-                activePointerId = MotionEvent.INVALID_POINTER_ID
+                inViewportGesture = false
                 parent?.requestDisallowInterceptTouchEvent(false)
                 postInvalidateOnAnimation()
                 return true
             }
         }
-
         return true
     }
 
@@ -141,75 +285,349 @@ class DrawingSurfaceView(
     }
 
     fun undo() {
-        if (committedStrokes.isEmpty()) return
-        undoneStrokes.add(committedStrokes.removeAt(committedStrokes.lastIndex))
+        val layer = currentLayer()
+        if (layer.strokes.isEmpty()) return
+        val stroke = layer.strokes.removeAt(layer.strokes.lastIndex)
+        undoneStrokes.add(UndoEntry(layer.id, stroke))
         invalidate()
+        onDocumentChanged?.invoke()
     }
 
     fun redo() {
         if (undoneStrokes.isEmpty()) return
-        committedStrokes.add(undoneStrokes.removeAt(undoneStrokes.lastIndex))
+        val entry = undoneStrokes.removeAt(undoneStrokes.lastIndex)
+        val layer = layers.firstOrNull { it.id == entry.layerId } ?: currentLayer()
+        layer.strokes.add(entry.stroke)
         invalidate()
+        onDocumentChanged?.invoke()
     }
 
-    private fun settingsForSelectedTool(): BrushSettings {
-        return when (selectedTool) {
-            Tool.BRUSH -> brushSettings
-            Tool.ERASER -> brushSettings.copy(colorArgb = paperColorArgb)
+    fun addLayer() {
+        val layer = DrawingLayer(nextLayerId++, "Camada ${layers.size + 1}")
+        val index = layers.indexOfFirst { it.id == currentLayerId }.coerceAtLeast(0)
+        layers.add(index + 1, layer)
+        currentLayerId = layer.id
+        invalidate()
+        notifyDocumentChanged()
+    }
+
+    fun duplicateCurrentLayer() {
+        val source = currentLayer()
+        val copy = DrawingLayer(
+            id = nextLayerId++,
+            name = "${source.name} cópia",
+            visible = source.visible,
+            opacity = source.opacity,
+            locked = false,
+            strokes = source.strokes.toMutableList()
+        )
+        val index = layers.indexOf(source)
+        layers.add(index + 1, copy)
+        currentLayerId = copy.id
+        invalidate()
+        notifyDocumentChanged()
+    }
+
+    fun deleteCurrentLayer() {
+        if (layers.size <= 1) return
+        val index = layers.indexOfFirst { it.id == currentLayerId }
+        if (index < 0) return
+        layers.removeAt(index)
+        currentLayerId = layers[max(0, index - 1)].id
+        undoneStrokes.clear()
+        invalidate()
+        notifyDocumentChanged()
+    }
+
+    fun selectLayer(id: Int) {
+        if (layers.any { it.id == id }) {
+            currentLayerId = id
+            invalidate()
+            onDocumentChanged?.invoke()
         }
+    }
+
+    fun toggleLayerVisibility(id: Int) {
+        layers.firstOrNull { it.id == id }?.let { it.visible = !it.visible }
+        invalidate()
+        notifyDocumentChanged()
+    }
+
+    fun toggleLayerLock(id: Int) {
+        layers.firstOrNull { it.id == id }?.let { it.locked = !it.locked }
+        invalidate()
+        notifyDocumentChanged()
+    }
+
+    fun setLayerOpacity(id: Int, opacity: Float) {
+        layers.firstOrNull { it.id == id }?.opacity = opacity.coerceIn(0f, 1f)
+        invalidate()
+        notifyDocumentChanged()
+    }
+
+    fun renameLayer(id: Int, name: String) {
+        layers.firstOrNull { it.id == id }?.name = name.take(40).ifBlank { "Camada" }
+        invalidate()
+        notifyDocumentChanged()
+    }
+
+    fun moveLayer(id: Int, direction: Int) {
+        val index = layers.indexOfFirst { it.id == id }
+        val target = (index + direction).coerceIn(0, layers.lastIndex)
+        if (index < 0 || target == index) return
+        val layer = layers.removeAt(index)
+        layers.add(target, layer)
+        invalidate()
+        notifyDocumentChanged()
+    }
+
+    fun layerInfo(): List<LayerInfo> = layers.asReversed().map {
+        LayerInfo(it.id, it.name, it.visible, it.opacity, it.locked, it.id == currentLayerId)
+    }
+
+    fun currentLayerName(): String = currentLayer().name
+
+    fun zoomPercent(): Int = (zoom * 100f).toInt()
+
+    fun resetViewport() {
+        zoom = 1f
+        panX = 0f
+        panY = 0f
+        invalidate()
+        onViewportChanged?.invoke(zoomPercent())
+    }
+
+    fun saveDocument(file: File) {
+        file.parentFile?.mkdirs()
+        DataOutputStream(BufferedOutputStream(FileOutputStream(file))).use { out ->
+            out.writeInt(FILE_MAGIC)
+            out.writeInt(FILE_VERSION)
+            out.writeInt(canvasWidth)
+            out.writeInt(canvasHeight)
+            out.writeInt(layers.size)
+            layers.forEach { layer ->
+                out.writeInt(layer.id)
+                out.writeUTF(layer.name)
+                out.writeBoolean(layer.visible)
+                out.writeFloat(layer.opacity)
+                out.writeBoolean(layer.locked)
+                out.writeInt(layer.strokes.size)
+                layer.strokes.forEach { stroke ->
+                    out.writeInt(stroke.tool.ordinal)
+                    out.writeFloat(stroke.settings.sizeDp)
+                    out.writeInt(stroke.settings.colorArgb)
+                    out.writeFloat(stroke.settings.opacity)
+                    out.writeBoolean(stroke.settings.pressureEnabled)
+                    out.writeFloat(stroke.settings.stabilizer)
+                    out.writeInt(stroke.settings.kind.ordinal)
+                    out.writeInt(stroke.points.size)
+                    stroke.points.forEach { point ->
+                        out.writeFloat(point.x)
+                        out.writeFloat(point.y)
+                        out.writeFloat(point.pressure)
+                        out.writeLong(point.eventTimeMillis)
+                    }
+                }
+            }
+            out.writeInt(currentLayerId)
+            out.writeInt(nextLayerId)
+        }
+    }
+
+    fun loadDocument(file: File): Boolean {
+        if (!file.exists() || file.length() <= 0L) return false
+        return try {
+            DataInputStream(BufferedInputStream(FileInputStream(file))).use { input ->
+                require(input.readInt() == FILE_MAGIC) { "Arquivo BIRIRI inválido." }
+                require(input.readInt() == FILE_VERSION) { "Versão de projeto incompatível." }
+                require(input.readInt() == canvasWidth && input.readInt() == canvasHeight) {
+                    "Dimensões do projeto incompatíveis com este canvas."
+                }
+                val count = input.readInt().coerceIn(1, MAX_LAYERS)
+                val loadedLayers = mutableListOf<DrawingLayer>()
+                repeat(count) {
+                    val id = input.readInt()
+                    val name = input.readUTF().take(40)
+                    val visible = input.readBoolean()
+                    val opacity = input.readFloat().coerceIn(0f, 1f)
+                    val locked = input.readBoolean()
+                    val strokeCount = input.readInt().coerceIn(0, MAX_STROKES_PER_LAYER)
+                    val layer = DrawingLayer(id, name, visible, opacity, locked)
+                    repeat(strokeCount) {
+                        val tool = Tool.entries.getOrElse(input.readInt()) { Tool.BRUSH }
+                        val size = input.readFloat().coerceIn(1f, 120f)
+                        val color = input.readInt()
+                        val strokeOpacity = input.readFloat().coerceIn(0f, 1f)
+                        val pressure = input.readBoolean()
+                        val stabilizer = input.readFloat().coerceIn(0f, 100f)
+                        val kind = BrushKind.entries.getOrElse(input.readInt()) { BrushKind.PEN }
+                        val pointCount = input.readInt().coerceIn(0, MAX_POINTS_PER_STROKE)
+                        val points = ArrayList<StrokePoint>(pointCount)
+                        repeat(pointCount) {
+                            points.add(
+                                StrokePoint(
+                                    input.readFloat(),
+                                    input.readFloat(),
+                                    input.readFloat().coerceIn(0f, 1f),
+                                    input.readLong()
+                                )
+                            )
+                        }
+                        if (points.isNotEmpty()) {
+                            layer.strokes.add(
+                                InkStroke(
+                                    points,
+                                    BrushSettings(size, color, strokeOpacity, pressure, stabilizer, kind),
+                                    tool
+                                )
+                            )
+                        }
+                    }
+                    loadedLayers.add(layer)
+                }
+                val loadedCurrent = input.readInt()
+                val loadedNext = input.readInt()
+                layers.clear()
+                layers.addAll(loadedLayers.ifEmpty { listOf(DrawingLayer(1, "Desenho 1")) })
+                currentLayerId = loadedCurrent.takeIf { id -> layers.any { it.id == id } } ?: layers.last().id
+                nextLayerId = max(loadedNext, (layers.maxOfOrNull { it.id } ?: 0) + 1)
+                undoneStrokes.clear()
+            }
+            invalidate()
+            true
+        } catch (_: Exception) {
+            false
+        }
+    }
+
+    fun exportBitmap(): Bitmap {
+        val bitmap = Bitmap.createBitmap(canvasWidth, canvasHeight, Bitmap.Config.ARGB_8888)
+        val output = Canvas(bitmap)
+        output.drawColor(paperColorArgb)
+        layers.filter { it.visible && it.opacity > 0f }.forEach { layer ->
+            layerPaint.alpha = (layer.opacity * 255f).toInt().coerceIn(0, 255)
+            val saveLayer = output.saveLayer(
+                0f, 0f, canvasWidth.toFloat(), canvasHeight.toFloat(), layerPaint
+            )
+            layer.strokes.forEach { drawStroke(output, it) }
+            output.restoreToCount(saveLayer)
+        }
+        return bitmap
+    }
+
+    private fun currentLayer(): DrawingLayer =
+        layers.firstOrNull { it.id == currentLayerId } ?: layers.last()
+
+    private fun notifyDocumentChanged() {
+        onDocumentChanged?.invoke()
+        postInvalidateOnAnimation()
+    }
+
+    private fun documentScale(): Float {
+        if (width <= 0 || height <= 0) return 1f
+        val fit = min(width.toFloat() / canvasWidth, height.toFloat() / canvasHeight)
+        return (fit * zoom).coerceAtLeast(0.0001f)
+    }
+
+    private fun documentOriginX(scale: Float): Float =
+        (width - canvasWidth * scale) / 2f + panX
+
+    private fun documentOriginY(scale: Float): Float =
+        (height - canvasHeight * scale) / 2f + panY
+
+    private fun toDocumentPoint(x: Float, y: Float): Pair<Float, Float>? {
+        val scale = documentScale()
+        val docX = (x - documentOriginX(scale)) / scale
+        val docY = (y - documentOriginY(scale)) / scale
+        if (docX !in 0f..canvasWidth.toFloat() || docY !in 0f..canvasHeight.toFloat()) {
+            return null
+        }
+        return docX to docY
     }
 
     private fun appendPoint(x: Float, y: Float, pressure: Float, timeMillis: Long) {
         val points = activePoints ?: return
         val previous = points.lastOrNull()
-
-        // Ignore only effectively identical samples; do not simplify fast curves.
+        var nextX = x
+        var nextY = y
         if (previous != null) {
-            val dx = x - previous.x
-            val dy = y - previous.y
-            if ((dx * dx) + (dy * dy) < 0.01f) return
+            val smoothing = (brushSettings.stabilizer / 100f) * 0.82f
+            nextX = previous.x + (x - previous.x) * (1f - smoothing)
+            nextY = previous.y + (y - previous.y) * (1f - smoothing)
+            val dx = nextX - previous.x
+            val dy = nextY - previous.y
+            if ((dx * dx) + (dy * dy) < 0.0025f) return
         }
-
         points.add(
-            StrokePoint(
-                x = x,
-                y = y,
-                pressure = pressure,
-                eventTimeMillis = timeMillis
-            )
+            StrokePoint(nextX, nextY, pressure.coerceIn(0f, 1f), timeMillis)
         )
     }
 
     private fun finishStroke() {
         val points = activePoints
         val settings = activeSettings
-        if (!points.isNullOrEmpty() && settings != null) {
-            committedStrokes.add(InkStroke(points.toList(), settings))
+        val tool = activeTool
+        val layer = currentLayer()
+        if (!layer.locked && !points.isNullOrEmpty() && settings != null && tool != null) {
+            layer.strokes.add(InkStroke(points.toList(), settings, tool))
             undoneStrokes.clear()
+            onDocumentChanged?.invoke()
         }
         activePoints = null
         activeSettings = null
-        activePointerId = MotionEvent.INVALID_POINTER_ID
+        activeTool = null
     }
 
     private fun drawStroke(canvas: Canvas, stroke: InkStroke) {
         val points = stroke.points
         if (points.isEmpty()) return
 
-        val baseWidth = stroke.settings.sizeDp * density
+        strokePaint.reset()
+        strokePaint.isAntiAlias = true
+        strokePaint.style = Paint.Style.STROKE
+        strokePaint.strokeCap = Paint.Cap.ROUND
+        strokePaint.strokeJoin = Paint.Join.ROUND
         strokePaint.color = stroke.settings.colorArgb
-        strokePaint.alpha = (stroke.settings.opacity * 255f).toInt().coerceIn(0, 255)
+
+        val presetOpacity = when (stroke.settings.kind) {
+            BrushKind.PEN -> 1f
+            BrushKind.PENCIL -> 0.72f
+            BrushKind.MARKER -> 0.52f
+        }
+        strokePaint.alpha = (stroke.settings.opacity * presetOpacity * 255f).toInt().coerceIn(0, 255)
+
+        if (stroke.tool == Tool.ERASER) {
+            strokePaint.color = android.graphics.Color.TRANSPARENT
+            strokePaint.alpha = 255
+            strokePaint.xfermode = PorterDuffXfermode(PorterDuff.Mode.CLEAR)
+        }
+
+        val baseWidth = stroke.settings.sizeDp
+        if (stroke.tool == Tool.LINE || stroke.tool == Tool.RECTANGLE || stroke.tool == Tool.ELLIPSE) {
+            val first = points.first()
+            val last = points.last()
+            strokePaint.strokeWidth = baseWidth
+            when (stroke.tool) {
+                Tool.LINE -> canvas.drawLine(first.x, first.y, last.x, last.y, strokePaint)
+                Tool.RECTANGLE -> canvas.drawRect(
+                    min(first.x, last.x), min(first.y, last.y),
+                    max(first.x, last.x), max(first.y, last.y), strokePaint
+                )
+                Tool.ELLIPSE -> canvas.drawOval(
+                    min(first.x, last.x), min(first.y, last.y),
+                    max(first.x, last.x), max(first.y, last.y), strokePaint
+                )
+                else -> Unit
+            }
+            strokePaint.xfermode = null
+            return
+        }
 
         if (points.size == 1) {
-            val scale = points[0].widthScale(stroke.settings.pressureEnabled)
             strokePaint.style = Paint.Style.FILL
-            canvas.drawCircle(
-                points[0].x,
-                points[0].y,
-                (baseWidth * scale) / 2f,
-                strokePaint
-            )
-            strokePaint.style = Paint.Style.STROKE
+            val width = baseWidth * points[0].widthScale(stroke.settings.pressureEnabled)
+            canvas.drawCircle(points[0].x, points[0].y, width / 2f, strokePaint)
+            strokePaint.xfermode = null
             return
         }
 
@@ -220,9 +638,71 @@ class DrawingSurfaceView(
                 start.widthScale(stroke.settings.pressureEnabled) +
                     end.widthScale(stroke.settings.pressureEnabled)
                 ) / 2f
-
             strokePaint.strokeWidth = baseWidth * pressureScale
             canvas.drawLine(start.x, start.y, end.x, end.y, strokePaint)
         }
+        strokePaint.xfermode = null
+    }
+
+    private fun updateViewportGesture(event: MotionEvent) {
+        if (event.pointerCount < 2) return
+        val newDistance = pointerDistance(event)
+        val focus = pointerFocus(event)
+        val oldScale = documentScale()
+        val oldOriginX = documentOriginX(oldScale)
+        val oldOriginY = documentOriginY(oldScale)
+        val anchorDocX = (previousFocusX - oldOriginX) / oldScale
+        val anchorDocY = (previousFocusY - oldOriginY) / oldScale
+
+        if (previousGestureDistance > 0f && newDistance > 0f) {
+            val ratio = newDistance / previousGestureDistance
+            zoom = (zoom * ratio).coerceIn(0.25f, 6f)
+        }
+
+        val newScale = documentScale()
+        panX = focus.first - anchorDocX * newScale - (width - canvasWidth * newScale) / 2f
+        panY = focus.second - anchorDocY * newScale - (height - canvasHeight * newScale) / 2f
+        previousGestureDistance = newDistance
+        previousFocusX = focus.first
+        previousFocusY = focus.second
+        postInvalidateOnAnimation()
+        onViewportChanged?.invoke(zoomPercent())
+    }
+
+    private fun pointerDistance(event: MotionEvent): Float {
+        if (event.pointerCount < 2) return 0f
+        val dx = event.getX(0) - event.getX(1)
+        val dy = event.getY(0) - event.getY(1)
+        return hypot(dx, dy)
+    }
+
+    private fun pointerFocus(event: MotionEvent): Pair<Float, Float> =
+        ((event.getX(0) + event.getX(1)) / 2f) to
+            ((event.getY(0) + event.getY(1)) / 2f)
+
+    private fun pointerDistanceExcluding(event: MotionEvent, excluded: Int): Float {
+        val indices = (0 until event.pointerCount).filter { it != excluded }
+        if (indices.size < 2) return 0f
+        val dx = event.getX(indices[0]) - event.getX(indices[1])
+        val dy = event.getY(indices[0]) - event.getY(indices[1])
+        return hypot(dx, dy)
+    }
+
+    private fun pointerFocusExcluding(event: MotionEvent, excluded: Int): Pair<Float, Float> {
+        val indices = (0 until event.pointerCount).filter { it != excluded }
+        if (indices.isEmpty()) return 0f to 0f
+        val x = indices.map { event.getX(it) }.average().toFloat()
+        val y = indices.map { event.getY(it) }.average().toFloat()
+        return x to y
+    }
+
+    private fun dp(value: Float): Float = value * density
+
+    companion object {
+        private const val FILE_MAGIC = 0x42505054
+        private const val FILE_VERSION = 1
+        private const val MAX_LAYERS = 32
+        private const val MAX_STROKES_PER_LAYER = 50_000
+        private const val MAX_POINTS_PER_STROKE = 250_000
     }
 }
