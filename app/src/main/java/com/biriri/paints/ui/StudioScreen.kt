@@ -109,7 +109,7 @@ fun StudioScreen() {
                                     ViewGroup.LayoutParams.MATCH_PARENT
                                 )
                                 drawingView = this
-                                brushSettings = brushSettings
+                                this.brushSettings = brushSettings
                                 selectedTool = selectedTool
                             }
                         },
