@@ -1220,17 +1220,124 @@ class DrawingSurfaceView(
                 image.recycle()
             }
         }
-        layer.strokes.forEach { stroke ->
-            val maskStroke = if (layer.isSelectionLayer) {
-                stroke.copy(settings = stroke.settings.copy(colorArgb = LayerColorPolicy.SELECTION_MASK_WHITE))
-            } else {
-                stroke
+        if (layer.isSelectionLayer) {
+            layer.strokes.forEach { stroke ->
+                val maskStroke = stroke.copy(
+                    settings = stroke.settings.copy(colorArgb = LayerColorPolicy.SELECTION_MASK_WHITE)
+                )
+                drawStroke(layerCanvas, maskStroke)
             }
-            drawStroke(layerCanvas, maskStroke)
+        } else {
+            val decodedMasks = mutableMapOf<Int, Bitmap>()
+            try {
+                layer.strokes.forEach { stroke ->
+                    if (stroke.selectionSnapshotId <= 0) {
+                        drawStroke(layerCanvas, stroke)
+                    } else {
+                        val mask = decodedMasks.getOrPut(stroke.selectionSnapshotId) {
+                            val bytes = selectionSnapshots[stroke.selectionSnapshotId]
+                                ?: throw IllegalStateException("A máscara de seleção salva não foi encontrada.")
+                            BitmapFactory.decodeByteArray(bytes, 0, bytes.size)
+                                ?: throw IllegalStateException("A máscara de seleção salva está inválida.")
+                        }
+                        drawStrokeWithSelection(layerCanvas, stroke, mask)
+                    }
+                }
+            } finally {
+                decodedMasks.values.forEach { if (!it.isRecycled) it.recycle() }
+            }
         }
         layer.cachedBitmap = bitmap
         layer.cacheDirty = false
         return bitmap
+    }
+
+    /**
+     * Stores one transparent selection bitmap per mask revision, not per stroke.
+     * Every art stroke references the snapshot that was active when it was drawn.
+     * This prevents later selection edits from changing previous artwork.
+     */
+    private fun createSelectionSnapshotForNextStroke(): Int {
+        val selectionLayer = layers.firstOrNull { it.isSelectionLayer } ?: return 0
+        if (!selectionLayer.visible || selectionLayer.opacity <= 0f || selectionLayer.strokes.isEmpty()) return 0
+        if (selectionMaskRevision == lastSelectionSnapshotRevision &&
+            currentSelectionSnapshotId != 0 &&
+            selectionSnapshots.containsKey(currentSelectionSnapshotId)
+        ) {
+            return currentSelectionSnapshotId
+        }
+        if (selectionSnapshots.size >= MAX_SELECTION_SNAPSHOTS) return -1
+
+        val mask = layerBitmap(selectionLayer)
+        val output = ByteArrayOutputStream()
+        if (!mask.compress(Bitmap.CompressFormat.PNG, 100, output)) return -1
+        val bytes = output.toByteArray()
+        if (bytes.isEmpty() || bytes.size > MAX_SELECTION_SNAPSHOT_BYTES) return -1
+        val storedBytes = selectionSnapshots.values.sumOf { it.size.toLong() }
+        if (storedBytes + bytes.size > MAX_SELECTION_SNAPSHOT_TOTAL_BYTES) return -1
+
+        val snapshotId = nextSelectionSnapshotId++
+        selectionSnapshots[snapshotId] = bytes
+        currentSelectionSnapshotId = snapshotId
+        lastSelectionSnapshotRevision = selectionMaskRevision
+        return snapshotId
+    }
+
+    /**
+     * Render a stroke inside the alpha mask captured when the stroke began.
+     * Eraser operations use the same clipped mask but remove pixels from the
+     * current layer instead of painting transparent/blue content.
+     */
+    private fun drawStrokeWithSelection(target: Canvas, stroke: InkStroke, selectionMask: Bitmap) {
+        if (stroke.points.isEmpty()) return
+        val padding = max(stroke.settings.sizeDp * 2.2f, 4f)
+        val left = floor((stroke.points.minOf { it.x } - padding).coerceAtLeast(0f)).toInt()
+        val top = floor((stroke.points.minOf { it.y } - padding).coerceAtLeast(0f)).toInt()
+        val right = ceil((stroke.points.maxOf { it.x } + padding).coerceAtMost(canvasWidth.toFloat())).toInt()
+        val bottom = ceil((stroke.points.maxOf { it.y } + padding).coerceAtMost(canvasHeight.toFloat())).toInt()
+        val safeRight = right.coerceIn(left + 1, canvasWidth)
+        val safeBottom = bottom.coerceIn(top + 1, canvasHeight)
+        val patchWidth = safeRight - left
+        val patchHeight = safeBottom - top
+
+        val patch = Bitmap.createBitmap(patchWidth, patchHeight, Bitmap.Config.ARGB_8888)
+        try {
+            val patchCanvas = Canvas(patch)
+            patchCanvas.translate(-left.toFloat(), -top.toFloat())
+
+            val isEraser = stroke.tool == Tool.ERASER
+            val paintStroke = if (isEraser) {
+                stroke.copy(
+                    settings = stroke.settings.copy(
+                        colorArgb = android.graphics.Color.WHITE,
+                        opacity = 1f,
+                        kind = BrushKind.PEN
+                    ),
+                    tool = Tool.BRUSH
+                )
+            } else {
+                stroke
+            }
+            drawStroke(patchCanvas, paintStroke)
+
+            val sourceBounds = android.graphics.Rect(left, top, safeRight, safeBottom)
+            val patchBounds = RectF(0f, 0f, patchWidth.toFloat(), patchHeight.toFloat())
+            val maskPaint = Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG).apply {
+                xfermode = PorterDuffXfermode(PorterDuff.Mode.DST_IN)
+            }
+            patchCanvas.drawBitmap(selectionMask, sourceBounds, patchBounds, maskPaint)
+            maskPaint.xfermode = null
+
+            val compositePaint = if (isEraser) {
+                Paint().apply { xfermode = PorterDuffXfermode(PorterDuff.Mode.DST_OUT) }
+            } else {
+                Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG)
+            }
+            target.drawBitmap(patch, left.toFloat(), top.toFloat(), compositePaint)
+            compositePaint.xfermode = null
+        } finally {
+            patch.recycle()
+        }
     }
 
     private fun drawSelectionMarchingAnts(canvas: Canvas, layer: DrawingLayer) {
@@ -1238,9 +1345,11 @@ class DrawingSurfaceView(
         if (path.isEmpty) return
 
         val scale = documentScale().coerceAtLeast(0.0001f)
-        val dash = dp(7f) / scale
-        val gap = dp(5f) / scale
-        val phase = ((SystemClock.uptimeMillis() / 28f) % (dash + gap)) / scale
+        val dashPx = dp(7f)
+        val gapPx = dp(5f)
+        val dash = dashPx / scale
+        val gap = gapPx / scale
+        val phase = ((SystemClock.uptimeMillis() / 28f) % (dashPx + gapPx)) / scale
         val strokeWidth = dp(1.2f) / scale
 
         val blackPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
