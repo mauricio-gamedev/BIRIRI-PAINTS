@@ -165,7 +165,18 @@ class MainActivity : Activity() {
         super.onActivityResult(requestCode, resultCode, data)
         if (requestCode == REQUEST_IMPORT) {
             if (resultCode == Activity.RESULT_OK) {
-                data?.data?.let { uri -> importImageAsLayer(uri) }
+                val uri = data?.data
+                if (uri == null) {
+                    Toast.makeText(this, "O seletor não retornou uma imagem.", Toast.LENGTH_LONG).show()
+                } else {
+                    val permissionFlags = data.flags and Intent.FLAG_GRANT_READ_URI_PERMISSION
+                    if (permissionFlags != 0) {
+                        runCatching {
+                            contentResolver.takePersistableUriPermission(uri, permissionFlags)
+                        }
+                    }
+                    importImageAsLayer(uri)
+                }
             }
             return
         }
@@ -1717,6 +1728,7 @@ class MainActivity : Activity() {
         val intent = Intent(Intent.ACTION_OPEN_DOCUMENT).apply {
             addCategory(Intent.CATEGORY_OPENABLE)
             type = "image/*"
+            addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION)
         }
         try {
             startActivityForResult(intent, REQUEST_IMPORT)
@@ -1726,14 +1738,36 @@ class MainActivity : Activity() {
     }
 
     private fun importImageAsLayer(uri: Uri) {
+        val stagedFile = File(cacheDir, "biriri-import-${System.nanoTime()}.image")
         try {
-            val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
-            contentResolver.openInputStream(uri)?.use { stream ->
-                BitmapFactory.decodeStream(stream, null, bounds)
-            } ?: throw IllegalStateException("Imagem indisponível.")
+            // Some gallery/cloud providers expose a one-shot stream or expire the
+            // grant after returning the picker. Stage it once, then decode locally.
+            val input = contentResolver.openInputStream(uri)
+                ?: throw IOException("O Android não conseguiu abrir a imagem selecionada.")
+            input.use { source ->
+                stagedFile.outputStream().use { target ->
+                    val buffer = ByteArray(64 * 1024)
+                    var totalBytes = 0L
+                    while (true) {
+                        val count = source.read(buffer)
+                        if (count < 0) break
+                        totalBytes += count
+                        if (totalBytes > MAX_IMPORT_BYTES) {
+                            throw IOException("A imagem excede o limite de 80 MB.")
+                        }
+                        target.write(buffer, 0, count)
+                    }
+                    target.flush()
+                }
+            }
+            if (!stagedFile.exists() || stagedFile.length() == 0L) {
+                throw IOException("O arquivo selecionado está vazio ou indisponível.")
+            }
 
+            val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+            BitmapFactory.decodeFile(stagedFile.absolutePath, bounds)
             if (bounds.outWidth <= 0 || bounds.outHeight <= 0) {
-                throw IllegalArgumentException("O arquivo não contém uma imagem válida.")
+                throw IllegalArgumentException("O arquivo não contém uma imagem compatível.")
             }
 
             val maxDimension = maxOf(canvasWidth, canvasHeight) * 2
@@ -1747,16 +1781,19 @@ class MainActivity : Activity() {
                 inSampleSize = sampleSize
                 inPreferredConfig = Bitmap.Config.ARGB_8888
             }
-            val bitmap = contentResolver.openInputStream(uri)?.use { stream ->
-                BitmapFactory.decodeStream(stream, null, options)
-            } ?: throw IllegalArgumentException("Não foi possível decodificar a imagem.")
+            val bitmap = BitmapFactory.decodeFile(stagedFile.absolutePath, options)
+                ?: throw IllegalArgumentException("Não foi possível decodificar a imagem selecionada.")
             showImageImportOptionsDialog(bitmap)
+        } catch (error: OutOfMemoryError) {
+            Toast.makeText(this, "Memória insuficiente para abrir essa imagem.", Toast.LENGTH_LONG).show()
         } catch (error: Exception) {
             Toast.makeText(
                 this,
-                "Falha ao importar imagem: ${error.localizedMessage}",
+                "Falha ao abrir a imagem escolhida: ${error.localizedMessage ?: error.javaClass.simpleName}",
                 Toast.LENGTH_LONG
             ).show()
+        } finally {
+            stagedFile.delete()
         }
     }
 
@@ -1771,6 +1808,7 @@ class MainActivity : Activity() {
             .setTitle("Como usar esta imagem?")
             .setItems(
                 arrayOf(
+                    "Preparar base fixa + contorno + cores",
                     "Janela de referência flutuante",
                     "Camada de referência no canvas",
                     "Extrair traço e criar camadas",
@@ -1779,10 +1817,29 @@ class MainActivity : Activity() {
             ) { _, which ->
                 when (which) {
                     0 -> {
+                        val imported = surface.importTraceWorkspace(source)
+                        source.recycle()
+                        if (imported) {
+                            saveProject(silent = true)
+                            refreshDocumentStatus()
+                            Toast.makeText(
+                                this,
+                                "Espaço de traçado criado: Imagem-base bloqueada, Contorno em cima e Cores abaixo.",
+                                Toast.LENGTH_LONG
+                            ).show()
+                        } else {
+                            Toast.makeText(
+                                this,
+                                "Não foi possível preparar o traçado. São necessárias duas vagas de camada e memória suficiente.",
+                                Toast.LENGTH_LONG
+                            ).show()
+                        }
+                    }
+                    1 -> {
                         sourceTransferred = true
                         showReferenceWindow(source)
                     }
-                    1 -> {
+                    2 -> {
                         val imported = surface.importBitmapAsLayer(
                             source,
                             "Referência",
@@ -1800,11 +1857,11 @@ class MainActivity : Activity() {
                             Toast.makeText(this, "Não foi possível adicionar a referência: limite de camadas ou memória.", Toast.LENGTH_LONG).show()
                         }
                     }
-                    2 -> {
+                    3 -> {
                         sourceTransferred = true
                         showLineExtractionDialog(source)
                     }
-                    3 -> {
+                    4 -> {
                         val imported = surface.importBitmapAsLayer(
                             source, "Imagem ${surface.layerInfo().size}"
                         )
