@@ -901,19 +901,80 @@ class MainActivity : Activity() {
     }
 
     private fun showCustomColorDialog() {
-        val input = EditText(this).apply {
-            setText(String.format("#%06X", 0xFFFFFF and selectedColor))
-            setTextColor(primaryText)
-            hint = "#RRGGBB"
+        val hsv = FloatArray(3)
+        Color.colorToHSV(selectedColor, hsv)
+        var alpha = Color.alpha(selectedColor)
+        var previewColor = selectedColor
+
+        val content = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(20), dp(8), dp(20), dp(4))
         }
+        val preview = View(this).apply {
+            background = rounded(previewColor, dp(10), divider, dp(1))
+        }
+        content.addView(preview, LinearLayout.LayoutParams(-1, dp(42)))
+
+        val hexInput = EditText(this).apply {
+            setText(String.format("#%08X", previewColor))
+            setTextColor(primaryText)
+            hint = "#AARRGGBB"
+            setSingleLine(true)
+        }
+        content.addView(hexInput, LinearLayout.LayoutParams(-1, dp(52)).apply {
+            topMargin = dp(7)
+        })
+
+        fun updatePreview() {
+            previewColor = Color.HSVToColor(alpha, hsv)
+            preview.background = rounded(previewColor, dp(10), divider, dp(1))
+            hexInput.setText(String.format("#%08X", previewColor))
+            hexInput.setSelection(hexInput.text.length)
+        }
+
+        fun addColorSlider(
+            title: String,
+            maxValue: Int,
+            initial: Int,
+            onValue: (Int) -> Unit
+        ) {
+            val row = LinearLayout(this).apply {
+                orientation = LinearLayout.HORIZONTAL
+                gravity = Gravity.CENTER_VERTICAL
+            }
+            row.addView(text(title, 8f, muted, true, true), LinearLayout.LayoutParams(dp(35), -2))
+            val seek = SeekBar(this).apply {
+                max = maxValue
+                progress = initial.coerceIn(0, maxValue)
+                progressTintList = ColorStateList.valueOf(accent)
+                thumbTintList = ColorStateList.valueOf(accentBright)
+                progressBackgroundTintList = ColorStateList.valueOf(divider)
+                setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
+                    override fun onProgressChanged(seekBar: SeekBar?, progress: Int, fromUser: Boolean) {
+                        onValue(progress)
+                        updatePreview()
+                    }
+                    override fun onStartTrackingTouch(seekBar: SeekBar?) = Unit
+                    override fun onStopTrackingTouch(seekBar: SeekBar?) = Unit
+                })
+            }
+            row.addView(seek, LinearLayout.LayoutParams(0, dp(35), 1f))
+            content.addView(row, LinearLayout.LayoutParams(-1, dp(39)))
+        }
+
+        addColorSlider("H", 360, hsv[0].toInt()) { hsv[0] = it.toFloat() }
+        addColorSlider("S", 100, (hsv[1] * 100).toInt()) { hsv[1] = it / 100f }
+        addColorSlider("V", 100, (hsv[2] * 100).toInt()) { hsv[2] = it / 100f }
+        addColorSlider("A", 255, alpha) { alpha = it }
+
         AlertDialog.Builder(this)
-            .setTitle("Cor personalizada")
-            .setMessage("Digite uma cor hexadecimal.")
-            .setView(input)
+            .setTitle("Seletor de cor")
+            .setView(content)
             .setNegativeButton("Cancelar", null)
+            .setNeutralButton("Usar HEX", null)
             .setPositiveButton("Aplicar") { _, _ ->
                 try {
-                    selectedColor = Color.parseColor(input.text.toString().trim())
+                    selectedColor = Color.parseColor(hexInput.text.toString().trim())
                     if (!palette.contains(selectedColor)) palette.add(0, selectedColor)
                     refreshColorSwatches()
                     applyBrushSettings()
