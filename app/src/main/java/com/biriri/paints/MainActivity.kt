@@ -1003,13 +1003,19 @@ class MainActivity : Activity() {
             .setView(edit)
             .setNegativeButton("Cancelar", null)
             .setPositiveButton("Salvar") { _, _ ->
-                projectName = edit.text.toString().trim().ifBlank { "Meu desenho" }
                 val oldFile = autoSaveFile
-                val oldName = projectName
-                projectName = edit.text.toString().trim().ifBlank { oldName }
+                val newName = uniqueProjectName(
+                    edit.text.toString().trim().ifBlank { projectName },
+                    oldFile
+                )
+                projectName = newName
                 val newFile = autoSaveFile
                 if (oldFile.exists() && oldFile != newFile) {
-                    oldFile.renameTo(newFile)
+                    if (!oldFile.renameTo(newFile)) {
+                        projectName = oldFile.nameWithoutExtension.replace('_', ' ')
+                        Toast.makeText(this, "Não foi possível renomear o arquivo do projeto.", Toast.LENGTH_LONG).show()
+                        return@setPositiveButton
+                    }
                 }
                 getSharedPreferences("biriri-settings", MODE_PRIVATE).edit()
                     .putString("last-project", projectName).apply()
