@@ -401,6 +401,7 @@ class MainActivity : Activity() {
         addTool(row, DrawingSurfaceView.Tool.RECTANGLE, "□", "Quadro")
         addTool(row, DrawingSurfaceView.Tool.ELLIPSE, "○", "Elipse")
         addTool(row, DrawingSurfaceView.Tool.EYEDROPPER, "◉", "Conta-gotas")
+        addTool(row, DrawingSurfaceView.Tool.FILL, "▨", "Preencher")
         scroll.addView(row)
         return scroll
     }
