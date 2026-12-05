@@ -1,13 +1,13 @@
 # Session checkpoint
 
 Date: 2026-12-05  
-Branch: feat/ibispaint-workflow-expansion  
+Branch: feat/biriri-paints-0.5.0  
 Project: BIRIRI PAINTS  
 Version: 0.5.0 / versionCode 5
 
 ## User direction
 
-Rebuild the drawing application as a full mobile creative studio inspired by the workflows and feature breadth of ibisPaint. Keep the existing BIRIRI AMOLED-black/deep-purple/violet visual identity. Keep the editor portrait-first and phone-friendly. Do not copy ibisPaint branding, UI assets, proprietary brush content, or material libraries.
+Rebuild the drawing application as a full mobile creative studio inspired by the workflows and feature breadth of ibisPaint. Keep the existing BIRIRI AMOLED-black/deep-purple/violet visual identity. Keep the editor landscape-first and phone-friendly. Do not copy ibisPaint branding, UI assets, proprietary brush content, or material libraries.
 
 ## Reference analysis
 
@@ -18,7 +18,7 @@ Rebuild the drawing application as a full mobile creative studio inspired by the
 ## Implemented in this rebuild
 
 - Native Android Activity/View architecture, with no Compose startup dependency.
-- Portrait AMOLED-black workspace with deep-purple panels and violet accents.
+- Landscape AMOLED-black workspace with deep-purple panels and violet accents.
 - Local project gallery: create, open, rename, delete, and timestamp local projects, with generated canvas thumbnails.
 - One-time migration of the earlier 0.2.0 workspace save into the new project gallery.
 - Thumbnail files are generated on save and remain paired with project rename/delete operations.
