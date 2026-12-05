@@ -1300,10 +1300,6 @@ class MainActivity : Activity() {
             }
             row.addView(text(title, 8f, muted, true, true), LinearLayout.LayoutParams(dp(35), -2))
             val seek = SeekBar(this).apply {
-                if (label == "BRANCO") {
-                    min = 1
-                    whiteSeekBar = this
-                }
                 max = maxValue
                 progress = initial.coerceIn(0, maxValue)
                 progressTintList = ColorStateList.valueOf(accent)
@@ -1786,6 +1782,10 @@ class MainActivity : Activity() {
             }
             row.addView(text(label, 7.5f, muted, true, true), LinearLayout.LayoutParams(dp(75), dp(35)))
             val seek = SeekBar(this).apply {
+                if (label == "BRANCO") {
+                    min = 1
+                    whiteSeekBar = this
+                }
                 max = maxValue
                 progress = initial
                 progressTintList = ColorStateList.valueOf(accent)
