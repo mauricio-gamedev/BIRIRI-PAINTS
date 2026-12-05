@@ -104,6 +104,7 @@ The reference application separates the gallery from the active canvas, supports
 
 BIRIRI adaptation:
 - Keep a versioned local project format as the source of truth.
+- Generate small local project thumbnails from the saved canvas for the project gallery.
 - Autosave the active project locally.
 - Export flattened PNG first; then add layered interchange formats.
 - Add a project gallery and image import once multiple named documents are supported.
