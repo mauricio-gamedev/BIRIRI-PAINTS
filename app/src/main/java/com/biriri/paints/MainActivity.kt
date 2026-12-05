@@ -770,8 +770,14 @@ class MainActivity : Activity() {
                     showLayersDialog()
                 }
             }, LinearLayout.LayoutParams(dp(30), dp(35)))
-            row.addView(text(layer.name, 10f, primaryText, layer.isCurrent, false),
+            row.addView(text(layer.name, 9f, primaryText, layer.isCurrent, false),
                 LinearLayout.LayoutParams(0, dp(35), 1f))
+            row.addView(dialogAction(blendShortLabel(layer.blendMode)) {
+                dialog.dismiss()
+                showLayerBlendDialog(layer.id)
+            }, LinearLayout.LayoutParams(dp(52), dp(32)).apply {
+                leftMargin = dp(3)
+            })
             row.addView(dialogAction("↑") {
                 dialog.dismiss()
                 surface.moveLayer(layer.id, 1)
@@ -841,6 +847,27 @@ class MainActivity : Activity() {
             .setPositiveButton("Concluir", null)
             .create()
         dialog.show()
+    }
+
+    private fun blendShortLabel(mode: DrawingSurfaceView.LayerBlendMode): String =
+        when (mode) {
+            DrawingSurfaceView.LayerBlendMode.NORMAL -> "NORMAL"
+            DrawingSurfaceView.LayerBlendMode.MULTIPLY -> "MULT"
+            DrawingSurfaceView.LayerBlendMode.SCREEN -> "TELA"
+            DrawingSurfaceView.LayerBlendMode.ADD -> "SOMA"
+        }
+
+    private fun showLayerBlendDialog(layerId: Int) {
+        val modes = DrawingSurfaceView.LayerBlendMode.entries.toTypedArray()
+        val labels = arrayOf("Normal", "Multiplicar", "Tela", "Adicionar")
+        AlertDialog.Builder(this)
+            .setTitle("Modo de mesclagem")
+            .setItems(labels) { _, which ->
+                drawingSurface?.setLayerBlendMode(layerId, modes[which])
+                showLayersDialog()
+            }
+            .setNegativeButton("Cancelar", null)
+            .show()
     }
 
     private fun dialogAction(value: String, action: () -> Unit): TextView {
