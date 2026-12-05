@@ -87,6 +87,8 @@ class MainActivity : Activity() {
     private var editorDockBody: LinearLayout? = null
     private var editorDockTitle: TextView? = null
     private var activeEditorDock: String? = null
+    private var activeColorPreview: View? = null
+    private var activeColorHex: TextView? = null
 
     private val projectsDirectory: File
         get() = File(filesDir, "projects")
@@ -343,6 +345,8 @@ class MainActivity : Activity() {
         colorSwatches.clear()
         colorSwatchScroller = null
         activeEditorDock = null
+        activeColorPreview = null
+        activeColorHex = null
 
         val root = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
@@ -616,11 +620,13 @@ class MainActivity : Activity() {
         val swatch = View(this).apply {
             background = rounded(selectedColor, dp(7), divider, dp(1))
         }
+        activeColorPreview = swatch
         current.addView(swatch, LinearLayout.LayoutParams(dp(28), dp(25)))
         current.addView(text("COR ATIVA", 7f, muted, true, true),
             LinearLayout.LayoutParams(dp(68), -2).apply { leftMargin = dp(8) })
-        current.addView(text(String.format("#%08X", selectedColor), 9f, primaryText, true, true),
-            LinearLayout.LayoutParams(0, -2, 1f).apply { leftMargin = dp(5) })
+        val hexValue = text(String.format("#%08X", selectedColor), 9f, primaryText, true, true)
+        activeColorHex = hexValue
+        current.addView(hexValue, LinearLayout.LayoutParams(0, -2, 1f).apply { leftMargin = dp(5) })
         current.addView(iconButton("HSB", "Abrir seletor avançado de cor") {
             showCustomColorDialog()
         }, LinearLayout.LayoutParams(dp(48), dp(29)))
@@ -636,6 +642,9 @@ class MainActivity : Activity() {
             return
         }
         body.removeAllViews()
+        colorSwatchScroller = null
+        activeColorPreview = null
+        activeColorHex = null
         val content = when (section) {
             "COLOR" -> {
                 editorDockTitle?.text = "CORES E PALETA"
@@ -867,6 +876,8 @@ class MainActivity : Activity() {
                 view.background = swatchBackground(color, color == selectedColor)
             }
         }
+        activeColorPreview?.background = rounded(selectedColor, dp(7), divider, dp(1))
+        activeColorHex?.text = String.format("#%08X", selectedColor)
     }
 
     private fun currentBrushSettings() = BrushSettings(
