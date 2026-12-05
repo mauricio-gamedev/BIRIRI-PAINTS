@@ -476,7 +476,7 @@ class MainActivity : Activity() {
         val scroll = android.widget.ScrollView(this).apply {
             isVerticalScrollBarEnabled = false
             clipToPadding = false
-            fillViewport = false
+            isFillViewport = false
             background = rounded(panel, dp(11), divider, dp(1))
         }
         val rail = LinearLayout(this).apply {
@@ -491,7 +491,7 @@ class MainActivity : Activity() {
         addTool(rail, DrawingSurfaceView.Tool.ELLIPSE, "○", "Elipse")
         addTool(rail, DrawingSurfaceView.Tool.EYEDROPPER, "◉", "Conta-gotas")
         addTool(rail, DrawingSurfaceView.Tool.FILL, "▨", "Preencher")
-        scroll.addView(rail, android.widget.ScrollView.LayoutParams(-1, -2))
+        scroll.addView(rail, ViewGroup.LayoutParams(-1, -2))
         return scroll
     }
 
