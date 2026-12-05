@@ -452,6 +452,18 @@ class DrawingSurfaceView(
         val selectionLayer = layers.firstOrNull { it.isSelectionLayer } ?: return false
         if (selectionLayer.strokes.isEmpty()) return false
         selectionLayer.strokes.clear()
+        undoHistory.removeAll { action ->
+            when (action) {
+                is HistoryEntry.StrokeAdded -> action.layerId == selectionLayer.id
+                is HistoryEntry.LayerAdded -> action.layer.id == selectionLayer.id
+            }
+        }
+        redoHistory.removeAll { action ->
+            when (action) {
+                is HistoryEntry.StrokeAdded -> action.layerId == selectionLayer.id
+                is HistoryEntry.LayerAdded -> action.layer.id == selectionLayer.id
+            }
+        }
         selectionLayer.cachedBitmap?.eraseColor(android.graphics.Color.TRANSPARENT)
         selectionLayer.cacheDirty = true
         selectionOutlineDirty = true
