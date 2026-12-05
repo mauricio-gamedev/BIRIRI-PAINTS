@@ -4,13 +4,16 @@ import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.graphics.Canvas
+import android.graphics.DashPathEffect
 import android.graphics.Paint
+import android.graphics.PorterDuffColorFilter
 import android.graphics.Path
 import android.graphics.PorterDuff
 import android.graphics.PorterDuffXfermode
 import android.graphics.RectF
 import android.graphics.RadialGradient
 import android.graphics.Shader
+import android.os.SystemClock
 import android.view.MotionEvent
 import android.view.View
 import java.io.BufferedInputStream
@@ -60,7 +63,7 @@ class DrawingSurfaceView(
         val isCurrent: Boolean,
         val blendMode: LayerBlendMode,
         val isImageLayer: Boolean,
-        val isSketchLayer: Boolean
+        val isSelectionLayer: Boolean
     )
 
     private data class InkStroke(
@@ -80,7 +83,7 @@ class DrawingSurfaceView(
         var imageBytes: ByteArray? = null,
         var cachedBitmap: Bitmap? = null,
         var cacheDirty: Boolean = true,
-        var isSketchLayer: Boolean = false
+        var isSelectionLayer: Boolean = false
     )
 
     private sealed class HistoryEntry {
@@ -107,9 +110,14 @@ class DrawingSurfaceView(
     var onViewportChanged: ((Int, Float) -> Unit)? = null
     var onColorPicked: ((Int) -> Unit)? = null
 
-    private val layers = mutableListOf(DrawingLayer(1, "Desenho 1"))
+    private val layers = mutableListOf(
+        DrawingLayer(1, "Camada 1"),
+        DrawingLayer(2, "Seleção de Camada", isSelectionLayer = true)
+    )
     private var currentLayerId = 1
-    private var nextLayerId = 2
+    private var nextLayerId = 3
+    private var selectionOutlineCache: Path? = null
+    private var selectionOutlineDirty = true
     private val undoHistory = mutableListOf<HistoryEntry>()
     private val redoHistory = mutableListOf<HistoryEntry>()
 
@@ -185,8 +193,33 @@ class DrawingSurfaceView(
 
         layers.forEach { layer ->
             if (!layer.visible || layer.opacity <= 0f) return@forEach
-            configureLayerPaint(layer)
             val bitmap = layerBitmap(layer)
+            if (layer.isSelectionLayer) {
+                if (layer.id == currentLayerId) {
+                    val selectionPaint = Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG).apply {
+                        alpha = (layer.opacity * 150f).toInt().coerceIn(0, 255)
+                        colorFilter = PorterDuffColorFilter(
+                            LayerColorPolicy.SELECTION_OVERLAY_BLUE,
+                            PorterDuff.Mode.SRC_IN
+                        )
+                    }
+                    canvas.drawBitmap(bitmap, null, targetBounds, selectionPaint)
+                    val points = activePoints
+                    val settings = activeSettings
+                    val tool = activeTool
+                    if (!points.isNullOrEmpty() && settings != null && tool != null) {
+                        val preview = settings.copy(
+                            colorArgb = LayerColorPolicy.SELECTION_OVERLAY_BLUE,
+                            opacity = settings.opacity * 0.58f
+                        )
+                        drawStroke(canvas, InkStroke(points, preview, tool))
+                    }
+                } else {
+                    drawSelectionMarchingAnts(canvas, layer)
+                }
+                return@forEach
+            }
+            configureLayerPaint(layer)
             val targetBounds = RectF(
                 0f, 0f, canvasWidth.toFloat(), canvasHeight.toFloat()
             )
@@ -393,9 +426,10 @@ class DrawingSurfaceView(
 
     fun addLayer() {
         if (layers.size >= MAX_LAYERS) return
-        val layer = DrawingLayer(nextLayerId++, "Camada ${layers.size + 1}")
-        val index = layers.indexOfFirst { it.id == currentLayerId }.coerceAtLeast(0)
-        val insertAt = index + 1
+        val layer = DrawingLayer(nextLayerId++, "Camada ${layers.count { !it.isSelectionLayer } + 1}")
+        val selectionIndex = layers.indexOfFirst { it.isSelectionLayer }.takeIf { it >= 0 } ?: layers.size
+        val currentIndex = layers.indexOfFirst { it.id == currentLayerId }.coerceAtLeast(0)
+        val insertAt = if (currentLayer().isSelectionLayer) selectionIndex else (currentIndex + 1).coerceAtMost(selectionIndex)
         layers.add(insertAt, layer)
         currentLayerId = layer.id
         undoHistory.add(HistoryEntry.LayerAdded(layer, insertAt))
@@ -404,36 +438,20 @@ class DrawingSurfaceView(
         notifyDocumentChanged()
     }
 
-    fun addSketchLayer(): Boolean {
-        val existing = layers.firstOrNull { it.isSketchLayer }
-        if (existing != null) {
-            existing.visible = true
-            currentLayerId = existing.id
-            invalidate()
-            notifyDocumentChanged()
-            return true
-        }
-        if (layers.size >= MAX_LAYERS) return false
-
-        // Layers are stored bottom-to-top. Appending places the sketch overlay
-        // above all artwork while leaving manual reordering available to the user.
-        val layer = DrawingLayer(
-            id = nextLayerId++,
-            name = "Rascunho azul",
-            isSketchLayer = true
-        )
-        val insertAt = layers.size
-        layers.add(insertAt, layer)
-        currentLayerId = layer.id
-        undoHistory.add(HistoryEntry.LayerAdded(layer, insertAt))
-        redoHistory.clear()
+    fun clearSelectionLayer(): Boolean {
+        val selectionLayer = layers.firstOrNull { it.isSelectionLayer } ?: return false
+        if (selectionLayer.strokes.isEmpty()) return false
+        selectionLayer.strokes.clear()
+        selectionLayer.cachedBitmap?.eraseColor(android.graphics.Color.TRANSPARENT)
+        selectionLayer.cacheDirty = true
+        selectionOutlineDirty = true
         invalidate()
         notifyDocumentChanged()
         return true
     }
 
     fun duplicateCurrentLayer() {
-        if (layers.size >= MAX_LAYERS) return
+        if (layers.size >= MAX_LAYERS || currentLayer().isSelectionLayer) return
         val source = currentLayer()
         val copy = DrawingLayer(
             id = nextLayerId++,
@@ -444,7 +462,7 @@ class DrawingSurfaceView(
             blendMode = source.blendMode,
             strokes = source.strokes.toMutableList(),
             imageBytes = source.imageBytes?.copyOf(),
-            isSketchLayer = source.isSketchLayer
+            isSelectionLayer = source.isSelectionLayer
         )
         val index = layers.indexOf(source)
         val insertAt = index + 1
@@ -494,7 +512,7 @@ class DrawingSurfaceView(
             val target = pixels[seedIndex]
             val brushColor = LayerColorPolicy.resolveColor(
                 brushSettings.colorArgb,
-                activeLayer.isSketchLayer
+                activeLayer.isSelectionLayer
             )
             val fillAlpha = (
                 android.graphics.Color.alpha(brushColor) * brushSettings.opacity
@@ -730,7 +748,7 @@ class DrawingSurfaceView(
     }
 
     fun deleteCurrentLayer() {
-        if (layers.size <= 1) return
+        if (layers.size <= 1 || currentLayer().isSelectionLayer) return
         val index = layers.indexOfFirst { it.id == currentLayerId }
         if (index < 0) return
         val removed = layers.removeAt(index)
@@ -785,15 +803,19 @@ class DrawingSurfaceView(
     }
 
     fun renameLayer(id: Int, name: String) {
-        layers.firstOrNull { it.id == id }?.name = name.take(40).ifBlank { "Camada" }
+        val layer = layers.firstOrNull { it.id == id } ?: return
+        if (layer.isSelectionLayer) return
+        layer.name = name.take(40).ifBlank { "Camada" }
         invalidate()
         notifyDocumentChanged()
     }
 
     fun moveLayer(id: Int, direction: Int) {
         val index = layers.indexOfFirst { it.id == id }
-        val target = (index + direction).coerceIn(0, layers.lastIndex)
-        if (index < 0 || target == index) return
+        if (index < 0 || layers[index].isSelectionLayer) return
+        val selectionIndex = layers.indexOfFirst { it.isSelectionLayer }.takeIf { it >= 0 } ?: layers.lastIndex
+        val target = (index + direction).coerceIn(0, (selectionIndex - 1).coerceAtLeast(0))
+        if (target == index) return
         val layer = layers.removeAt(index)
         layers.add(target, layer)
         invalidate()
@@ -804,7 +826,7 @@ class DrawingSurfaceView(
         LayerInfo(
             it.id, it.name, it.visible, it.opacity, it.locked,
             it.id == currentLayerId, it.blendMode, it.imageBytes != null,
-            it.isSketchLayer
+            it.isSelectionLayer
         )
     }
 
@@ -883,7 +905,7 @@ class DrawingSurfaceView(
                     out.write(imageData)
                 }
                 out.writeInt(layer.blendMode.ordinal)
-                out.writeBoolean(layer.isSketchLayer)
+                out.writeBoolean(layer.isSelectionLayer)
                 out.writeInt(layer.strokes.size)
                 layer.strokes.forEach { stroke ->
                     out.writeInt(stroke.tool.ordinal)
@@ -938,13 +960,13 @@ class DrawingSurfaceView(
                     } else {
                         LayerBlendMode.NORMAL
                     }
-                    val isSketchLayer = if (fileVersion >= 5) input.readBoolean() else false
+                    val isSelectionLayer = if (fileVersion >= 5) input.readBoolean() else false
                     val strokeCount = input.readInt().coerceIn(0, MAX_STROKES_PER_LAYER)
                     val layer = DrawingLayer(
                         id, name, visible, opacity, locked,
                         blendMode = blendMode,
                         imageBytes = imageBytes,
-                        isSketchLayer = isSketchLayer
+                        isSelectionLayer = isSelectionLayer
                     )
                     repeat(strokeCount) {
                         val tool = Tool.entries.getOrElse(input.readInt()) { Tool.BRUSH }
@@ -1005,7 +1027,7 @@ class DrawingSurfaceView(
         val bitmap = Bitmap.createBitmap(canvasWidth, canvasHeight, Bitmap.Config.ARGB_8888)
         val output = Canvas(bitmap)
         output.drawColor(paperColorArgb)
-        layers.filter { it.visible && it.opacity > 0f && !it.isSketchLayer }.forEach { layer ->
+        layers.filter { it.visible && it.opacity > 0f && !it.isSelectionLayer }.forEach { layer ->
             configureLayerPaint(layer)
             output.drawBitmap(
                 layerBitmap(layer),
@@ -1024,7 +1046,7 @@ class DrawingSurfaceView(
     private fun brushSettingsFor(layer: DrawingLayer): BrushSettings {
         val color = LayerColorPolicy.resolveColor(
             selectedColor = brushSettings.colorArgb,
-            isSketchLayer = layer.isSketchLayer
+            isSelectionLayer = layer.isSelectionLayer
         )
         return if (color == brushSettings.colorArgb) {
             brushSettings
