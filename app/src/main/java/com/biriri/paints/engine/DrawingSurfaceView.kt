@@ -1230,23 +1230,34 @@ class DrawingSurfaceView(
                 drawStroke(layerCanvas, maskStroke)
             }
         } else {
-            val decodedMasks = mutableMapOf<Int, Bitmap>()
+            // Strokes are stored chronologically. Reuse the current mask revision
+            // and release it as soon as the next revision is reached, avoiding
+            // multiple full-canvas mask bitmaps in memory at the same time.
+            var decodedMaskId = 0
+            var decodedMask: Bitmap? = null
             try {
                 layer.strokes.forEach { stroke ->
                     if (stroke.selectionSnapshotId <= 0) {
                         drawStroke(layerCanvas, stroke)
                     } else {
-                        val mask = decodedMasks.getOrPut(stroke.selectionSnapshotId) {
+                        if (decodedMaskId != stroke.selectionSnapshotId) {
+                            decodedMask?.takeIf { !it.isRecycled }?.recycle()
+                            decodedMask = null
                             val bytes = selectionSnapshots[stroke.selectionSnapshotId]
                                 ?: throw IllegalStateException("A máscara de seleção salva não foi encontrada.")
-                            BitmapFactory.decodeByteArray(bytes, 0, bytes.size)
+                            decodedMask = BitmapFactory.decodeByteArray(bytes, 0, bytes.size)
                                 ?: throw IllegalStateException("A máscara de seleção salva está inválida.")
+                            decodedMaskId = stroke.selectionSnapshotId
                         }
-                        drawStrokeWithSelection(layerCanvas, stroke, mask)
+                        drawStrokeWithSelection(
+                            layerCanvas,
+                            stroke,
+                            decodedMask ?: throw IllegalStateException("Não foi possível carregar a máscara.")
+                        )
                     }
                 }
             } finally {
-                decodedMasks.values.forEach { if (!it.isRecycled) it.recycle() }
+                decodedMask?.takeIf { !it.isRecycled }?.recycle()
             }
         }
         layer.cachedBitmap = bitmap
