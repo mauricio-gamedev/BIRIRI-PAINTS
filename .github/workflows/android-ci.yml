@@ -53,7 +53,7 @@ jobs:
             set +e
             gradle --no-daemon :app:connectedDebugAndroidTest
             test_status=$?
-            adb logcat -d -v threadtime > "$RUNNER_TEMP/biriri-emulator-logcat.txt"
+            adb logcat -d -v threadtime > app/build/outputs/biriri-emulator-logcat.txt
             exit "$test_status"
 
       - name: Upload emulator diagnostics
@@ -62,7 +62,7 @@ jobs:
         with:
           name: biriri-emulator-diagnostics
           path: |
-            \${{ runner.temp }}/biriri-emulator-logcat.txt
+            app/build/outputs/biriri-emulator-logcat.txt
             app/build/reports/androidTests/connected/
           if-no-files-found: ignore
           retention-days: 14
