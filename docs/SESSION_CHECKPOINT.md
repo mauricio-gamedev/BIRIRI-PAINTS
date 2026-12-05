@@ -1,9 +1,9 @@
 # Session checkpoint
 
 Date: 2026-12-05  
-Branch: feat/biriri-paints-0.5.0  
+Branch: feat/canvas-overlays-rotation-reference-export  
 Project: BIRIRI PAINTS  
-Version: 0.5.0 / versionCode 5
+Version: 0.6.0 / versionCode 6
 
 ## User direction
 
@@ -142,3 +142,28 @@ Rebuild the drawing application as a full mobile creative studio inspired by the
 - Layer folders, clipping masks, alpha lock, merge-down, and a more advanced transform tool.
 - Cubic stroke interpolation and after-stroke correction, guided by measured device latency and user feel.
 - Brush customization and textured brushes after the renderer has memory/performance instrumentation.
+
+
+## Expansion 0.6.0 — floating workspace, canvas rotation, reference window, export, icon
+
+### User direction
+- Keep the current editor identity and improve the existing layout rather than redesigning it.
+- Controls and panels must overlay the canvas with translucent surfaces; they must not take width or height away from the drawing area.
+- Make tool rail collapsible, add free canvas rotation, fix PNG export, simplify reference-image use, and use the supplied screenshot's cropped drawing as the official app icon.
+
+### Implemented
+- Activity launches in landscape, matching the requested horizontal editor workspace.
+- DrawingSurfaceView fills the full studio frame. Header, tool rail, bottom bar, and brush/color docks are overlaid with translucent backgrounds.
+- Tool rail is collapsed by default behind a floating handle; it can be expanded and dismissed without resizing the canvas.
+- Layer panel is a compact translucent right-side panel with a reduced layer-list viewport and a dedicated close control.
+- Two-finger gesture now combines pinch zoom, pan, and rotation. Touch coordinates are inverse-transformed so painting remains aligned at any angle. Reset viewport returns zoom and angle to defaults.
+- Header readout displays zoom and rotation.
+- Image import now offers a separate floating reference window in addition to a locked reference layer, extracted line-art layers, or a normal image layer.
+- Reference window supports moving by its header, resizing by its lower corner, hiding/showing from the bottom bar, and persistent local image storage across projects.
+- Android 10+ exports PNG directly to Pictures/BIRIRI PAINTS with MediaStore and publishes the item only after a successful PNG encode. Android 8/9 retains the document-picker fallback with explicit output-stream and compression checks.
+- App icon uses the user's supplied screenshot cropped to the actual sketch area, excluding system bars, the right toolbar, and bottom controls. No generated replacement art is used.
+- Application ID and signing configuration remain unchanged.
+
+### Known validation requirements
+- CI must pass unit tests, APK assembly, and persistent-certificate verification.
+- Device test on Galaxy S21 FE: install over 0.5.0, confirm landscape startup, collapsed/expanded rail touch areas, docking, two-finger rotation in both directions, drawing alignment at several angles, reference drag/resize/hide/restore, gallery persistence, MediaStore save in Pictures/BIRIRI PAINTS, layer PNG export, and memory behavior on large images.
