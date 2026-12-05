@@ -1045,7 +1045,7 @@ class MainActivity : Activity() {
                 orientation = LinearLayout.VERTICAL
                 addView(text("PILHA DE CAMADAS", 10f, primaryText, true, true))
                 addView(text(
-                    "${surface.layerInfo().size}/8 • toque para selecionar • arraste para ordenar",
+                    "${surface.layerInfo().count { !it.isSelectionLayer }}/7 camadas • Seleção fica no topo",
                     7.5f, muted, false, false
                 ))
             },
@@ -1057,14 +1057,6 @@ class MainActivity : Activity() {
                 Toast.makeText(this, "Limite de 8 camadas nesta versão.", Toast.LENGTH_SHORT).show()
             } else {
                 surface.addLayer()
-            }
-            refreshDocumentStatus()
-            showLayersDialog()
-        }, LinearLayout.LayoutParams(dp(38), dp(36)))
-        header.addView(iconButton("✎", "Criar ou selecionar rascunho azul") {
-            dialog.dismiss()
-            if (!surface.addSketchLayer()) {
-                Toast.makeText(this, "Limite de 8 camadas. Exclua uma camada antes de criar o rascunho.", Toast.LENGTH_LONG).show()
             }
             refreshDocumentStatus()
             showLayersDialog()
@@ -1119,14 +1111,18 @@ class MainActivity : Activity() {
                 }
                 setOnLongClickListener {
                     dialog.dismiss()
-                    renameLayer(layer.id, layer.name)
+                    if (layer.isSelectionLayer) {
+                        showLayerActionsDialog(layer.id)
+                    } else {
+                        renameLayer(layer.id, layer.name)
+                    }
                     true
                 }
                 addView(text(
                     layer.name,
                     9f,
                     when {
-                        layer.isSketchLayer -> 0xFF2979FF.toInt()
+                        layer.isSelectionLayer -> 0xFFFF8FB3.toInt()
                         layer.isCurrent -> accentBright
                         else -> primaryText
                     },
@@ -1134,7 +1130,7 @@ class MainActivity : Activity() {
                     false
                 ).apply { maxLines = 1 })
                 val type = when {
-                    layer.isSketchLayer -> "RASCUNHO AZUL • NÃO EXPORTA"
+                    layer.isSelectionLayer -> "MÁSCARA DE SELEÇÃO • NÃO EXPORTA"
                     layer.isImageLayer -> "IMAGEM"
                     else -> "TRAÇOS"
                 }
@@ -1150,10 +1146,12 @@ class MainActivity : Activity() {
                 surface.toggleLayerVisibility(layer.id)
                 showLayersDialog()
             })
-            row.addView(dialogAction(if (layer.locked) "L" else "U") {
-                dialog.dismiss()
-                surface.toggleLayerLock(layer.id)
-                showLayersDialog()
+            row.addView(dialogAction(if (layer.isSelectionLayer) "S" else if (layer.locked) "L" else "U") {
+                if (!layer.isSelectionLayer) {
+                    dialog.dismiss()
+                    surface.toggleLayerLock(layer.id)
+                    showLayersDialog()
+                }
             })
             row.addView(dialogAction("⋯") {
                 dialog.dismiss()
@@ -1190,7 +1188,14 @@ class MainActivity : Activity() {
                     }
                 }
             }
-            row.addView(drag, LinearLayout.LayoutParams(dp(25), dp(48)))
+            if (!layer.isSelectionLayer) {
+                row.addView(drag, LinearLayout.LayoutParams(dp(25), dp(48)))
+            } else {
+                row.addView(text("◆", 12f, 0xFFFF8FB3.toInt(), true, false).apply {
+                    gravity = Gravity.CENTER
+                    contentDescription = "Camada especial fixa no topo"
+                }, LinearLayout.LayoutParams(dp(25), dp(48)))
+            }
             stack.addView(row, LinearLayout.LayoutParams(-1, dp(58)).apply {
                 bottomMargin = dp(5)
             })
@@ -1290,6 +1295,18 @@ class MainActivity : Activity() {
     private fun showLayerActionsDialog(layerId: Int) {
         val surface = drawingSurface ?: return
         val layer = surface.layerInfo().firstOrNull { it.id == layerId } ?: return
+        if (layer.isSelectionLayer) {
+            AlertDialog.Builder(this)
+                .setTitle("Seleção de Camada")
+                .setItems(arrayOf("Limpar seleção")) { _, _ ->
+                    surface.clearSelectionLayer()
+                    refreshDocumentStatus()
+                    showLayersDialog()
+                }
+                .setNegativeButton("Fechar", null)
+                .show()
+            return
+        }
         val actions = arrayOf(
             "Renomear camada",
             "Modo de mesclagem",
