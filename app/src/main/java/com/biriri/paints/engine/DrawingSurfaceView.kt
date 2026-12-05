@@ -209,7 +209,7 @@ class DrawingSurfaceView(
                     val points = activePoints
                     val settings = activeSettings
                     val tool = activeTool
-                    if (!points.isNullOrEmpty() && settings != null && tool != null) {
+                    if (!points.isNullOrEmpty() && settings != null && tool != null && tool != Tool.ERASER) {
                         val preview = settings.copy(
                             colorArgb = LayerColorPolicy.SELECTION_OVERLAY_BLUE,
                             opacity = settings.opacity * 0.58f
@@ -246,13 +246,19 @@ class DrawingSurfaceView(
         when (event.actionMasked) {
             MotionEvent.ACTION_DOWN -> {
                 if (selectedTool == Tool.EYEDROPPER) {
-                    toDocumentPoint(event.x, event.y)?.let { point ->
-                        onColorPicked?.invoke(sampleColorAt(point.first, point.second))
+                    if (!currentLayer().isSelectionLayer) {
+                        toDocumentPoint(event.x, event.y)?.let { point ->
+                            onColorPicked?.invoke(sampleColorAt(point.first, point.second))
+                        }
                     }
                     performClick()
                     return true
                 }
                 if (selectedTool == Tool.FILL) {
+                    if (currentLayer().isSelectionLayer) {
+                        performClick()
+                        return true
+                    }
                     toDocumentPoint(event.x, event.y)?.let { point ->
                         floodFillAt(point.first.toInt(), point.second.toInt())
                     }
@@ -265,11 +271,14 @@ class DrawingSurfaceView(
                 val point = toDocumentPoint(event.x, event.y)
                 if (point != null) {
                     val layer = currentLayer()
-                    if (!layer.locked) {
+                    val supportedSelectionTool = selectedTool == Tool.BRUSH || selectedTool == Tool.ERASER
+                    if (!layer.isSelectionLayer || supportedSelectionTool) {
+                        if (!layer.locked) {
                         activePoints = mutableListOf()
                         activeSettings = brushSettingsFor(layer)
                         activeTool = selectedTool
                         appendPoint(point.first, point.second, event.pressure, event.eventTime)
+                        }
                     }
                 }
                 postInvalidateOnAnimation()
@@ -1048,17 +1057,18 @@ class DrawingSurfaceView(
                 // Every document has exactly one dedicated selection-mask row.
                 // Older .bpaint files receive it automatically; v5 blue-sketch
                 // layers are migrated to the new selection-mask behavior.
+                var generatedId = max(loadedNext, (loadedLayers.maxOfOrNull { it.id } ?: 0) + 1)
                 val normalLayers = loadedLayers.filterNot { it.isSelectionLayer }.toMutableList()
                 val selectionLayer = loadedLayers.firstOrNull { it.isSelectionLayer }
                     ?: DrawingLayer(
-                        id = max(loadedNext, (loadedLayers.maxOfOrNull { it.id } ?: 0) + 1),
+                        id = generatedId++,
                         name = "Seleção de Camada",
                         isSelectionLayer = true
                     )
-                layers.addAll(normalLayers)
-                if (layers.isEmpty()) {
-                    layers.add(DrawingLayer(1, "Camada 1"))
+                if (normalLayers.isEmpty()) {
+                    normalLayers.add(DrawingLayer(generatedId++, "Camada 1"))
                 }
+                layers.addAll(normalLayers)
                 selectionLayer.name = "Seleção de Camada"
                 selectionLayer.visible = selectionLayer.visible
                 selectionLayer.locked = false
@@ -1067,7 +1077,7 @@ class DrawingSurfaceView(
 
                 currentLayerId = loadedCurrent.takeIf { id -> layers.any { it.id == id } }
                     ?: layers.first { !it.isSelectionLayer }.id
-                nextLayerId = max(max(loadedNext, (layers.maxOfOrNull { it.id } ?: 0) + 1), 1)
+                nextLayerId = max(generatedId, (layers.maxOfOrNull { it.id } ?: 0) + 1)
                 selectionOutlineCache = null
                 selectionOutlineDirty = true
                 undoHistory.clear()
