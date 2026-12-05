@@ -651,7 +651,12 @@ class DrawingSurfaceView(
                 imageBytes = bytes
             )
             val index = layers.indexOfFirst { it.id == currentLayerId }.coerceAtLeast(0)
-            val insertAt = if (insertBelowCurrent) index else index + 1
+            val selectionIndex = layers.indexOfFirst { it.isSelectionLayer }.takeIf { it >= 0 } ?: layers.size
+            val insertAt = when {
+                currentLayer().isSelectionLayer -> selectionIndex
+                insertBelowCurrent -> index
+                else -> (index + 1).coerceAtMost(selectionIndex)
+            }
             layers.add(insertAt, layer)
             if (selectAfterImport) currentLayerId = layer.id
             undoHistory.add(HistoryEntry.LayerAdded(layer, insertAt))
@@ -679,14 +684,16 @@ class DrawingSurfaceView(
             val imageData = encoded.toByteArray()
             if (imageData.isEmpty() || imageData.size > MAX_IMAGE_BYTES) return false
 
-            val baseIndex = layers.indexOfFirst { it.id == currentLayerId }.coerceAtLeast(0)
+            val selectionIndex = layers.indexOfFirst { it.isSelectionLayer }.takeIf { it >= 0 } ?: layers.size
+            val currentIndex = layers.indexOfFirst { it.id == currentLayerId }.coerceAtLeast(0)
+            val baseIndex = if (currentLayer().isSelectionLayer) selectionIndex - 1 else currentIndex
             val colorLayer = DrawingLayer(id = nextLayerId++, name = "Cores")
             val lineLayer = DrawingLayer(
                 id = nextLayerId++,
                 name = "Traço extraído",
                 imageBytes = imageData
             )
-            val colorIndex = baseIndex + 1
+            val colorIndex = (baseIndex + 1).coerceAtMost(selectionIndex)
             val lineIndex = colorIndex + 1
             layers.add(colorIndex, colorLayer)
             layers.add(lineIndex, lineLayer)
@@ -758,7 +765,7 @@ class DrawingSurfaceView(
     }
 
     fun deleteCurrentLayer() {
-        if (layers.size <= 1 || currentLayer().isSelectionLayer) return
+        if (currentLayer().isSelectionLayer || layers.count { !it.isSelectionLayer } <= 1) return
         val index = layers.indexOfFirst { it.id == currentLayerId }
         if (index < 0) return
         val removed = layers.removeAt(index)
@@ -1657,7 +1664,7 @@ class DrawingSurfaceView(
 
         private const val FILE_MAGIC = 0x42505054
         private const val FILE_VERSION = 6
-        private const val MAX_LAYERS = 8
+        private const val MAX_LAYERS = 9
         private const val MAX_IMAGE_BYTES = 25 * 1024 * 1024
         private const val MAX_FLOOD_FILL_PIXELS = 6_000_000
         private const val MAX_STROKES_PER_LAYER = 50_000
