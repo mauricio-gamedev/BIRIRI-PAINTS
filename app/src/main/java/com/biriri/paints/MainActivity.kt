@@ -548,7 +548,8 @@ class MainActivity : Activity() {
             isVerticalScrollBarEnabled = false
             clipToPadding = false
             isFillViewport = false
-            background = rounded(panel, dp(11), divider, dp(1))
+            background = rounded(Color.argb(204, 13, 9, 20), dp(11), Color.argb(100, 149, 101, 234), dp(1))
+            overScrollMode = View.OVER_SCROLL_IF_CONTENT_SCROLLS
         }
         val rail = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
@@ -576,7 +577,7 @@ class MainActivity : Activity() {
             orientation = LinearLayout.VERTICAL
             gravity = Gravity.CENTER
             background = rounded(
-                if (selectedTool == tool) selectedPanel else panel,
+                if (selectedTool == tool) Color.argb(225, 42, 27, 62) else Color.argb(95, 22, 16, 32),
                 dp(9),
                 if (selectedTool == tool) accent else Color.TRANSPARENT,
                 if (selectedTool == tool) dp(1) else 0
@@ -759,7 +760,7 @@ class MainActivity : Activity() {
         val bar = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER
-            background = rounded(panel, dp(12), divider, dp(1))
+            background = rounded(Color.argb(216, 13, 9, 20), dp(12), Color.argb(86, 149, 101, 234), dp(1))
             setPadding(dp(3), dp(3), dp(3), dp(3))
         }
         bar.addView(bottomAction("☷", "Pincel") { toggleEditorDock("BRUSH") },
@@ -781,7 +782,7 @@ class MainActivity : Activity() {
         return LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             gravity = Gravity.CENTER
-            background = rounded(elevatedPanel, dp(8))
+            background = rounded(Color.argb(118, 22, 16, 32), dp(8))
             isClickable = true
             isFocusable = true
             contentDescription = label
