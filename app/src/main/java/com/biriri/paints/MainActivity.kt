@@ -2314,6 +2314,7 @@ class MainActivity : Activity() {
         private const val REQUEST_EXPORT = 4102
         private const val REQUEST_IMPORT = 4103
         private const val REQUEST_LAYER_EXPORT = 4104
+        private const val MAX_IMPORT_BYTES = 80L * 1024L * 1024L
         private const val TITLE_VIEW_ID = 0xB171
     }
 }
