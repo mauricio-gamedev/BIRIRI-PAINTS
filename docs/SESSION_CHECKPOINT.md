@@ -1,9 +1,9 @@
 # Session checkpoint
 
 Date: 2026-12-05  
-Branch: feat/canvas-overlays-rotation-reference-export  
+Branch: fix/biriri-paints-0.6.1-portrait-export-reference  
 Project: BIRIRI PAINTS  
-Version: 0.6.0 / versionCode 6
+Version: 0.6.1 / versionCode 7
 
 ## User direction
 
@@ -172,3 +172,14 @@ Rebuild the drawing application as a full mobile creative studio inspired by the
 ### CI signing note
 - PR #6 targets `feat/creative-studio-rebuild`, the same validated base branch used by the successful 0.5.0 build, so the workflow restores the pinned 0.4/0.5-compatible keystore cache.
 - Never regenerate or replace the debug signing key. A certificate mismatch must fail closed instead of producing an APK that cannot update the installed app.
+
+
+## Hotfix 0.6.1 — portrait, icon, export and trace setup
+
+- Restored the Activity's explicit screen orientation to portrait. The 0.6.0 landscape change was not requested by the user and must not be reintroduced.
+- Replaced the blurry 256px launcher resource with a 480px crop from the user's original screenshot. Cropping removes system/status bars, side toolbar, and bottom controls while preserving the drawing itself.
+- Image picker import now opens the selected URI once, stages bytes to cache, decodes from the staged file, caps import size at 80 MB, and reports import errors separately.
+- PNG export to MediaStore now falls back to ACTION_CREATE_DOCUMENT if the media provider rejects the save or publish step. The SAF writer validates output stream and PNG compression result.
+- Added importTraceWorkspace: locked Imagem-base layer below, Cores layer in the middle, and transparent Contorno layer on top, with Contorno selected for immediate tracing. The existing extracted-line workflow remains available separately.
+- Version 0.6.1 / versionCode 7. Application ID, native .bpaint file format, and persistent signing certificate are unchanged.
+- CI and on-device validation on Galaxy S21 FE remain required. Device tests must cover portrait, image picker import, manual trace layer ordering, MediaStore export, SAF fallback, and icon sharpness.
