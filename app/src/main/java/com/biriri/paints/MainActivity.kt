@@ -1744,18 +1744,23 @@ class MainActivity : Activity() {
             source.recycle()
             return
         }
-        var handedToExtraction = false
+        var sourceTransferred = false
         val dialog = AlertDialog.Builder(this)
-            .setTitle("Usar imagem como")
+            .setTitle("Como usar esta imagem?")
             .setItems(
                 arrayOf(
-                    "Referência para desenhar por cima",
+                    "Janela de referência flutuante",
+                    "Camada de referência no canvas",
                     "Extrair traço e criar camadas",
                     "Imagem normal na tela"
                 )
             ) { _, which ->
                 when (which) {
                     0 -> {
+                        sourceTransferred = true
+                        showReferenceWindow(source)
+                    }
+                    1 -> {
                         val imported = surface.importBitmapAsLayer(
                             source,
                             "Referência",
@@ -1768,16 +1773,16 @@ class MainActivity : Activity() {
                         if (imported) {
                             saveProject(silent = true)
                             refreshDocumentStatus()
-                            Toast.makeText(this, "Referência adicionada e bloqueada. Ajuste a opacidade nas camadas.", Toast.LENGTH_LONG).show()
+                            Toast.makeText(this, "Referência inserida atrás do desenho. Ajuste a opacidade na pilha de camadas.", Toast.LENGTH_LONG).show()
                         } else {
                             Toast.makeText(this, "Não foi possível adicionar a referência: limite de camadas ou memória.", Toast.LENGTH_LONG).show()
                         }
                     }
-                    1 -> {
-                        handedToExtraction = true
+                    2 -> {
+                        sourceTransferred = true
                         showLineExtractionDialog(source)
                     }
-                    2 -> {
+                    3 -> {
                         val imported = surface.importBitmapAsLayer(
                             source, "Imagem ${surface.layerInfo().size}"
                         )
@@ -1795,9 +1800,183 @@ class MainActivity : Activity() {
             .setNegativeButton("Cancelar", null)
             .create()
         dialog.setOnDismissListener {
-            if (!handedToExtraction && !source.isRecycled) source.recycle()
+            if (!sourceTransferred && !source.isRecycled) source.recycle()
         }
         dialog.show()
+    }
+
+    private fun toggleReferenceWindow() {
+        val current = referenceWindow
+        if (current == null) {
+            if (referenceImageFile.exists()) restoreReferenceWindow() else startImageImport()
+            return
+        }
+        current.visibility = if (current.visibility == View.VISIBLE) View.GONE else View.VISIBLE
+    }
+
+    private fun restoreReferenceWindow() {
+        val image = BitmapFactory.decodeFile(referenceImageFile.absolutePath) ?: return
+        showReferenceBitmap(image, persist = false)
+    }
+
+    private fun showReferenceWindow(source: Bitmap) {
+        val maxDimension = 1100
+        val scale = minOf(
+            1f,
+            maxDimension.toFloat() / source.width,
+            maxDimension.toFloat() / source.height
+        )
+        val prepared = if (scale < 1f) {
+            Bitmap.createScaledBitmap(
+                source,
+                (source.width * scale).toInt().coerceAtLeast(1),
+                (source.height * scale).toInt().coerceAtLeast(1),
+                true
+            )
+        } else {
+            source
+        }
+        if (prepared !== source && !source.isRecycled) source.recycle()
+        showReferenceBitmap(prepared, persist = true)
+    }
+
+    private fun showReferenceBitmap(bitmap: Bitmap, persist: Boolean) {
+        val root = studioRootFrame
+        if (root == null) {
+            if (!bitmap.isRecycled) bitmap.recycle()
+            return
+        }
+        try {
+            if (persist) {
+                referenceImageFile.parentFile?.mkdirs()
+                referenceImageFile.outputStream().use { output ->
+                    if (!bitmap.compress(Bitmap.CompressFormat.WEBP, 86, output)) {
+                        throw IOException("Falha ao guardar a imagem de referência.")
+                    }
+                }
+            }
+            referenceBitmap?.takeIf { it !== bitmap && !it.isRecycled }?.recycle()
+            referenceBitmap = bitmap
+            referenceWindow?.let { root.removeView(it) }
+
+            val panel = FrameLayout(this).apply {
+                background = rounded(
+                    Color.argb(218, 13, 9, 20),
+                    dp(12),
+                    Color.argb(130, 149, 101, 234),
+                    dp(1)
+                )
+                elevation = dp(15).toFloat()
+                clipToPadding = true
+                clipChildren = true
+            }
+            val image = ImageView(this).apply {
+                setImageBitmap(bitmap)
+                scaleType = ImageView.ScaleType.FIT_CENTER
+                contentDescription = "Imagem de referência. Arraste a barra superior para mover e o canto inferior para redimensionar."
+                setBackgroundColor(Color.argb(90, 255, 255, 255))
+            }
+            panel.addView(image, FrameLayout.LayoutParams(-1, -1).apply {
+                setMargins(dp(6), dp(40), dp(6), dp(27))
+            })
+
+            val header = LinearLayout(this).apply {
+                orientation = LinearLayout.HORIZONTAL
+                gravity = Gravity.CENTER_VERTICAL
+                background = rounded(Color.argb(235, 22, 16, 32), dp(9))
+                setPadding(dp(7), 0, dp(3), 0)
+            }
+            header.addView(
+                text("REFERÊNCIA", 8f, primaryText, true, true),
+                LinearLayout.LayoutParams(0, dp(34), 1f)
+            )
+            header.addView(iconButton("−", "Ocultar referência") {
+                panel.visibility = View.GONE
+            }, LinearLayout.LayoutParams(dp(29), dp(29)))
+            header.addView(iconButton("×", "Remover referência") {
+                root.removeView(panel)
+                referenceWindow = null
+                referenceBitmap?.takeIf { !it.isRecycled }?.recycle()
+                referenceBitmap = null
+                referenceImageFile.delete()
+            }, LinearLayout.LayoutParams(dp(29), dp(29)))
+            panel.addView(header, FrameLayout.LayoutParams(-1, dp(35), Gravity.TOP).apply {
+                setMargins(dp(4), dp(4), dp(4), 0)
+            })
+
+            val resize = text("↘", 17f, accentBright, true, false).apply {
+                gravity = Gravity.CENTER
+                background = rounded(Color.argb(225, 42, 27, 62), dp(7))
+                contentDescription = "Redimensionar janela de referência"
+            }
+            panel.addView(resize, FrameLayout.LayoutParams(dp(27), dp(25), Gravity.END or Gravity.BOTTOM).apply {
+                rightMargin = dp(4)
+                bottomMargin = dp(3)
+            })
+
+            var dragRawX = 0f
+            var dragRawY = 0f
+            var dragTranslationX = 0f
+            var dragTranslationY = 0f
+            header.setOnTouchListener { _, event ->
+                when (event.actionMasked) {
+                    MotionEvent.ACTION_DOWN -> {
+                        dragRawX = event.rawX
+                        dragRawY = event.rawY
+                        dragTranslationX = panel.translationX
+                        dragTranslationY = panel.translationY
+                        true
+                    }
+                    MotionEvent.ACTION_MOVE -> {
+                        panel.translationX = dragTranslationX + event.rawX - dragRawX
+                        panel.translationY = dragTranslationY + event.rawY - dragRawY
+                        true
+                    }
+                    MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> true
+                    else -> true
+                }
+            }
+
+            var resizeRawX = 0f
+            var resizeRawY = 0f
+            var startWidth = dp(238)
+            var startHeight = dp(258)
+            resize.setOnTouchListener { _, event ->
+                when (event.actionMasked) {
+                    MotionEvent.ACTION_DOWN -> {
+                        val params = panel.layoutParams
+                        startWidth = params.width
+                        startHeight = params.height
+                        resizeRawX = event.rawX
+                        resizeRawY = event.rawY
+                        true
+                    }
+                    MotionEvent.ACTION_MOVE -> {
+                        val maxWidth = (root.width - dp(24)).coerceAtLeast(dp(150))
+                        val maxHeight = (root.height - dp(80)).coerceAtLeast(dp(150))
+                        val params = panel.layoutParams as FrameLayout.LayoutParams
+                        params.width = (startWidth + event.rawX - resizeRawX).toInt().coerceIn(dp(150), maxWidth)
+                        params.height = (startHeight + event.rawY - resizeRawY).toInt().coerceIn(dp(160), maxHeight)
+                        panel.layoutParams = params
+                        true
+                    }
+                    MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> true
+                    else -> true
+                }
+            }
+
+            val layout = FrameLayout.LayoutParams(dp(238), dp(258), Gravity.TOP or Gravity.END).apply {
+                topMargin = dp(66)
+                rightMargin = dp(68)
+            }
+            root.addView(panel, layout)
+            referenceWindow = panel
+            Toast.makeText(this, "Referência aberta. Arraste pela barra superior e redimensione pelo canto inferior.", Toast.LENGTH_LONG).show()
+        } catch (error: Exception) {
+            if (!bitmap.isRecycled) bitmap.recycle()
+            referenceBitmap = null
+            Toast.makeText(this, "Não foi possível abrir a referência: ${error.localizedMessage}", Toast.LENGTH_LONG).show()
+        }
     }
 
     private fun showLineExtractionDialog(source: Bitmap) {
