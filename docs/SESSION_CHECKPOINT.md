@@ -29,7 +29,7 @@ Project: BIRIRI PAINTS
 ## Known gaps
 - The original Quarto Verde wallpaper, poster, and blur images are not yet copied into the repository; see docs/THEME_ASSETS.md.
 - Font files are not included in the supplied archive. System typography fallbacks are temporary.
-- The first CI attempt stopped at Android SDK setup because the action requested the obsolete SDK package named tools. The workflow was updated to request platform-tools only; the build/test steps have not yet completed.
+- CI now installs Android SDK 36 successfully. The first Gradle compile exposed the duplicate org.jetbrains.kotlin.android plugin under AGP 9 built-in Kotlin; the plugin has been removed and the compile options now inherit the Java 17 target. The next CI run verifies this migration.
 - Touch latency and stroke fidelity still require measurements on the target physical device.
 - Multi-touch zoom, stylus tilt, palm rejection, stabilization, layers, project saving, and animation are not implemented.
 
