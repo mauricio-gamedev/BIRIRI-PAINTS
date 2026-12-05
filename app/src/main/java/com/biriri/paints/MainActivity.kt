@@ -5,6 +5,7 @@ import android.app.AlertDialog
 import android.content.Intent
 import android.content.res.ColorStateList
 import android.graphics.Bitmap
+import android.graphics.BitmapFactory
 import android.graphics.Color
 import android.graphics.Typeface
 import android.graphics.drawable.GradientDrawable
@@ -123,6 +124,12 @@ class MainActivity : Activity() {
 
     override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
         super.onActivityResult(requestCode, resultCode, data)
+        if (requestCode == REQUEST_IMPORT) {
+            if (resultCode == Activity.RESULT_OK) {
+                data?.data?.let { uri -> importImageAsLayer(uri) }
+            }
+            return
+        }
         if (requestCode == REQUEST_EXPORT && resultCode == Activity.RESULT_OK) {
             val uri = data?.data ?: return
             val bitmap = pendingExportBitmap ?: return
@@ -879,12 +886,14 @@ class MainActivity : Activity() {
 
     private fun showEditorMenu(anchor: View) {
         val menu = PopupMenu(this, anchor)
+        menu.menu.add("Importar imagem")
         menu.menu.add("Salvar projeto")
         menu.menu.add("Exportar PNG")
         menu.menu.add("Nome do projeto")
         menu.menu.add("Centralizar canvas")
         menu.setOnMenuItemClickListener { item: MenuItem ->
             when (item.title.toString()) {
+                "Importar imagem" -> startImageImport()
                 "Salvar projeto" -> saveProject(silent = false)
                 "Exportar PNG" -> beginPngExport()
                 "Nome do projeto" -> editProjectName()
@@ -1082,6 +1091,72 @@ class MainActivity : Activity() {
         }
     }
 
+    private fun startImageImport() {
+        val intent = Intent(Intent.ACTION_OPEN_DOCUMENT).apply {
+            addCategory(Intent.CATEGORY_OPENABLE)
+            type = "image/*"
+        }
+        try {
+            startActivityForResult(intent, REQUEST_IMPORT)
+        } catch (_: Exception) {
+            Toast.makeText(this, "Não foi possível abrir o seletor de imagens.", Toast.LENGTH_LONG).show()
+        }
+    }
+
+    private fun importImageAsLayer(uri: Uri) {
+        val surface = drawingSurface ?: return
+        try {
+            val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+            contentResolver.openInputStream(uri)?.use { stream ->
+                BitmapFactory.decodeStream(stream, null, bounds)
+            } ?: throw IllegalStateException("Imagem indisponível.")
+
+            if (bounds.outWidth <= 0 || bounds.outHeight <= 0) {
+                throw IllegalArgumentException("O arquivo não contém uma imagem válida.")
+            }
+
+            val maxDimension = maxOf(canvasWidth, canvasHeight) * 2
+            var sampleSize = 1
+            while (bounds.outWidth / sampleSize > maxDimension ||
+                bounds.outHeight / sampleSize > maxDimension
+            ) {
+                sampleSize *= 2
+            }
+
+            val options = BitmapFactory.Options().apply {
+                inSampleSize = sampleSize
+                inPreferredConfig = Bitmap.Config.ARGB_8888
+            }
+            val bitmap = contentResolver.openInputStream(uri)?.use { stream ->
+                BitmapFactory.decodeStream(stream, null, options)
+            } ?: throw IllegalArgumentException("Não foi possível decodificar a imagem.")
+
+            val imported = try {
+                surface.importBitmapAsLayer(bitmap, "Imagem ${surface.layerInfo().size}")
+            } finally {
+                bitmap.recycle()
+            }
+
+            if (!imported) {
+                Toast.makeText(
+                    this,
+                    "Não foi possível importar. Verifique o limite de camadas e o tamanho do arquivo.",
+                    Toast.LENGTH_LONG
+                ).show()
+            } else {
+                saveProject(silent = true)
+                refreshDocumentStatus()
+                Toast.makeText(this, "Imagem adicionada como camada.", Toast.LENGTH_SHORT).show()
+            }
+        } catch (error: Exception) {
+            Toast.makeText(
+                this,
+                "Falha ao importar imagem: ${error.localizedMessage}",
+                Toast.LENGTH_LONG
+            ).show()
+        }
+    }
+
     private fun beginPngExport() {
         val surface = drawingSurface ?: return
         saveProject(silent = true)
@@ -1105,6 +1180,7 @@ class MainActivity : Activity() {
 
     companion object {
         private const val REQUEST_EXPORT = 4102
+        private const val REQUEST_IMPORT = 4103
         private const val TITLE_VIEW_ID = 0xB171
     }
 }
