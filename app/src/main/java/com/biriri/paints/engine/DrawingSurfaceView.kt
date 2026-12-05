@@ -642,6 +642,41 @@ class DrawingSurfaceView(
         }
     }
 
+    /**
+     * Creates the manual tracing workflow used by illustration apps:
+     * a locked source image at the bottom, a dedicated color layer above it,
+     * and a transparent contour layer on top ready for drawing.
+     *
+     * The pre-existing active layer becomes the color layer, so a new document
+     * needs only two additional layer slots.
+     */
+    fun importTraceWorkspace(source: Bitmap, referenceOpacity: Float = 0.42f): Boolean {
+        if (layers.size > MAX_LAYERS - 2 || source.width <= 0 || source.height <= 0) return false
+        val colorLayerId = currentLayerId
+        val imported = importBitmapAsLayer(
+            source = source,
+            name = "Imagem-base",
+            opacity = referenceOpacity,
+            locked = true,
+            selectAfterImport = false,
+            insertBelowCurrent = true
+        )
+        if (!imported) return false
+
+        val colorLayer = layers.firstOrNull { it.id == colorLayerId } ?: return false
+        colorLayer.name = "Cores"
+        colorLayer.locked = false
+        colorLayer.visible = true
+        colorLayer.opacity = 1f
+        colorLayer.blendMode = LayerBlendMode.NORMAL
+
+        addLayer()
+        renameLayer(currentLayerId, "Contorno")
+        selectLayer(currentLayerId)
+        notifyDocumentChanged()
+        return true
+    }
+
     fun deleteCurrentLayer() {
         if (layers.size <= 1) return
         val index = layers.indexOfFirst { it.id == currentLayerId }
