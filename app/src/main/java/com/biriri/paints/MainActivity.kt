@@ -85,6 +85,8 @@ class MainActivity : Activity() {
         window.statusBarColor = bg
         window.navigationBarColor = bg
         window.setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_ADJUST_NOTHING)
+        projectName = getSharedPreferences("biriri-settings", MODE_PRIVATE)
+            .getString("project-name", "Meu desenho") ?: "Meu desenho"
         setContentView(buildStudio())
         hideSystemBars()
     }
@@ -328,7 +330,6 @@ class MainActivity : Activity() {
         footer.addView(zoomLabel)
         footer.addView(iconButton(if (pressureEnabled) "P ON" else "P OFF", "Alternar pressão da caneta") {
             pressureEnabled = !pressureEnabled
-            it as TextView
             (it as TextView).text = if (pressureEnabled) "P ON" else "P OFF"
             applyBrushSettings()
         }, LinearLayout.LayoutParams(dp(58), dp(30)))
@@ -744,6 +745,8 @@ class MainActivity : Activity() {
             .setNegativeButton("Cancelar", null)
             .setPositiveButton("Salvar") { _, _ ->
                 projectName = edit.text.toString().trim().ifBlank { "Meu desenho" }
+                getSharedPreferences("biriri-settings", MODE_PRIVATE).edit()
+                    .putString("project-name", projectName).apply()
                 saveProject(silent = true)
                 recreate()
             }
