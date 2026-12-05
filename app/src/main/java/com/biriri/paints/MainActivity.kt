@@ -1,39 +1,55 @@
 package com.biriri.paints
 
 import android.app.Activity
+import android.app.AlertDialog
+import android.content.Intent
 import android.content.res.ColorStateList
+import android.graphics.Bitmap
+import android.graphics.BitmapFactory
 import android.graphics.Color
 import android.graphics.Typeface
 import android.graphics.drawable.GradientDrawable
+import android.net.Uri
 import android.os.Build
 import android.os.Bundle
 import android.view.Gravity
+import android.view.MenuItem
 import android.view.View
 import android.view.WindowInsets
 import android.view.WindowInsetsController
 import android.view.WindowManager
+import android.view.ViewGroup
+import android.widget.EditText
 import android.widget.FrameLayout
 import android.widget.HorizontalScrollView
+import android.widget.ImageView
 import android.widget.LinearLayout
+import android.widget.PopupMenu
+import android.widget.RadioButton
+import android.widget.RadioGroup
 import android.widget.SeekBar
 import android.widget.Space
-import android.widget.Switch
 import android.widget.TextView
+import android.widget.Toast
+import com.biriri.paints.engine.BrushKind
 import com.biriri.paints.engine.BrushSettings
 import com.biriri.paints.engine.DrawingSurfaceView
+import java.io.File
+import java.io.OutputStream
 
 class MainActivity : Activity() {
     private val bg = Color.BLACK
     private val panel = Color.rgb(13, 9, 20)
-    private val selectedPanel = Color.rgb(33, 20, 50)
-    private val divider = Color.rgb(48, 35, 63)
+    private val elevatedPanel = Color.rgb(22, 16, 32)
+    private val selectedPanel = Color.rgb(42, 27, 62)
+    private val divider = Color.rgb(54, 39, 72)
     private val accent = Color.rgb(149, 101, 234)
-    private val accentBright = Color.rgb(197, 168, 255)
-    private val primaryTextColor = Color.rgb(244, 239, 250)
+    private val accentBright = Color.rgb(204, 181, 255)
+    private val primaryText = Color.rgb(244, 239, 250)
     private val muted = Color.rgb(155, 144, 168)
     private val paper = Color.rgb(255, 253, 255)
 
-    private val palette = listOf(
+    private val palette = mutableListOf(
         Color.rgb(23, 18, 31),
         Color.rgb(124, 58, 237),
         Color.rgb(179, 107, 232),
@@ -44,17 +60,35 @@ class MainActivity : Activity() {
         Color.WHITE
     )
 
+    private var projectName = "Meu desenho"
+    private var canvasWidth = 1800
+    private var canvasHeight = 2400
+    private var projectTitleView: TextView? = null
     private var selectedColor = palette.first()
     private var brushSize = 8f
     private var brushOpacity = 1f
     private var pressureEnabled = false
+    private var stabilizer = 18f
+    private var brushKind = BrushKind.PEN
     private var selectedTool = DrawingSurfaceView.Tool.BRUSH
+
     private var drawingSurface: DrawingSurfaceView? = null
-    private var brushChip: TextView? = null
-    private var eraserChip: TextView? = null
+    private var zoomLabel: TextView? = null
+    private var layerSummary: TextView? = null
     private var sizeValue: TextView? = null
     private var opacityValue: TextView? = null
-    private val colorSwatches = mutableListOf<Pair<View, Int>>()
+    private var stabilizerValue: TextView? = null
+    private var presetButtons = mutableMapOf<BrushKind, TextView>()
+    private var toolButtons = mutableMapOf<DrawingSurfaceView.Tool, TextView>()
+    private var colorSwatches = mutableListOf<Pair<View, Int>>()
+    private var colorSwatchScroller: HorizontalScrollView? = null
+    private var pendingExportBitmap: Bitmap? = null
+
+    private val projectsDirectory: File
+        get() = File(filesDir, "projects")
+
+    private val autoSaveFile: File
+        get() = File(projectsDirectory, safeProjectFileName(projectName) + ".bpaint")
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -62,13 +96,61 @@ class MainActivity : Activity() {
         window.statusBarColor = bg
         window.navigationBarColor = bg
         window.setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_ADJUST_NOTHING)
-        setContentView(buildStudio())
+        projectName = getSharedPreferences("biriri-settings", MODE_PRIVATE)
+            .getString("last-project", "Meu desenho") ?: "Meu desenho"
+        migrateLegacyProject()
+        setContentView(buildGallery())
         hideSystemBars()
     }
 
     override fun onWindowFocusChanged(hasFocus: Boolean) {
         super.onWindowFocusChanged(hasFocus)
         if (hasFocus) hideSystemBars()
+    }
+
+    override fun onPause() {
+        saveProject(silent = true)
+        super.onPause()
+    }
+
+    override fun onBackPressed() {
+        if (drawingSurface != null) {
+            saveProject(silent = true)
+            drawingSurface = null
+            setContentView(buildGallery())
+            hideSystemBars()
+        } else {
+            super.onBackPressed()
+        }
+    }
+
+
+    override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
+        super.onActivityResult(requestCode, resultCode, data)
+        if (requestCode == REQUEST_IMPORT) {
+            if (resultCode == Activity.RESULT_OK) {
+                data?.data?.let { uri -> importImageAsLayer(uri) }
+            }
+            return
+        }
+        if (requestCode == REQUEST_EXPORT && resultCode == Activity.RESULT_OK) {
+            val uri = data?.data ?: return
+            val bitmap = pendingExportBitmap ?: return
+            try {
+                contentResolver.openOutputStream(uri)?.use { output ->
+                    bitmap.compress(Bitmap.CompressFormat.PNG, 100, output)
+                }
+                Toast.makeText(this, "PNG exportado.", Toast.LENGTH_SHORT).show()
+            } catch (error: Exception) {
+                Toast.makeText(this, "Falha ao exportar: ${error.localizedMessage}", Toast.LENGTH_LONG).show()
+            } finally {
+                bitmap.recycle()
+                pendingExportBitmap = null
+            }
+        } else {
+            pendingExportBitmap?.recycle()
+            pendingExportBitmap = null
+        }
     }
 
     private fun hideSystemBars() {
@@ -93,193 +175,435 @@ class MainActivity : Activity() {
         }
     }
 
-    private fun buildStudio(): View {
+    private fun buildGallery(): View {
         val root = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            gravity = Gravity.TOP
             setBackgroundColor(bg)
-            setPadding(dp(12), dp(8), dp(12), dp(9))
+            setPadding(dp(18), dp(18), dp(18), dp(16))
         }
-        root.addView(buildTopBar(), LinearLayout.LayoutParams(-1, dp(46)))
 
-        val tools = buildToolStrip()
-        root.addView(tools, LinearLayout.LayoutParams(-1, dp(39)).apply {
-            topMargin = dp(8)
+        val brandRow = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+        }
+        val brand = text("BP", 15f, bg, true, true).apply {
+            gravity = Gravity.CENTER
+            background = rounded(accent, dp(11))
+        }
+        brandRow.addView(brand, LinearLayout.LayoutParams(dp(42), dp(42)))
+        val brandTitle = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(10), 0, 0, 0)
+            addView(text("BIRIRI PAINTS", 13f, primaryText, true, true))
+            addView(text("ATELIÊ DIGITAL", 8f, muted, false, true))
+        }
+        brandRow.addView(brandTitle, LinearLayout.LayoutParams(0, -2, 1f))
+        brandRow.addView(iconButton("⋯", "Preferências") { showPreferencesDialog() },
+            LinearLayout.LayoutParams(dp(42), dp(42)))
+        root.addView(brandRow)
+
+        root.addView(text("Seu espaço de criação", 21f, primaryText, true, false).apply {
+            setPadding(0, dp(28), 0, dp(4))
+        })
+        root.addView(text("Desenhe, experimente e continue de onde parou.", 11f, muted, false, false))
+
+        val createCard = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            gravity = Gravity.CENTER
+            background = rounded(selectedPanel, dp(16), accent, dp(1))
+            setPadding(dp(16), dp(16), dp(16), dp(16))
+            setOnClickListener { showNewProjectDialog() }
+        }
+        createCard.addView(text("+", 28f, accentBright, true, false).apply {
+            gravity = Gravity.CENTER
+        })
+        createCard.addView(text("NOVO DESENHO", 12f, primaryText, true, true).apply {
+            gravity = Gravity.CENTER
+            setPadding(0, dp(4), 0, 0)
+        })
+        createCard.addView(text("Canvas de ilustração • 1800 × 2400", 9f, muted, false, false).apply {
+            gravity = Gravity.CENTER
+        })
+        root.addView(createCard, LinearLayout.LayoutParams(-1, dp(112)).apply {
+            topMargin = dp(20)
         })
 
-        val canvasFrame = FrameLayout(this).apply {
-            background = rounded(panel, dp(15), divider, dp(1))
-            setPadding(dp(5), dp(5), dp(5), dp(5))
-        }
-        val surface = DrawingSurfaceView(this, paper).apply {
-            brushSettings = currentBrushSettings()
-            selectedTool = this@MainActivity.selectedTool
-            contentDescription = "Tela de desenho"
-        }
-        drawingSurface = surface
-        canvasFrame.addView(surface, FrameLayout.LayoutParams(-1, -1))
-        root.addView(canvasFrame, LinearLayout.LayoutParams(-1, 0, 1f).apply {
-            topMargin = dp(8)
-            bottomMargin = dp(8)
+        root.addView(text("PROJETOS NO DISPOSITIVO", 9f, muted, true, true).apply {
+            setPadding(0, dp(24), 0, dp(8))
         })
-        root.addView(buildBrushPanel(), LinearLayout.LayoutParams(-1, -2))
+
+        val scroll = android.widget.ScrollView(this).apply {
+            isFillViewport = true
+            isVerticalScrollBarEnabled = false
+        }
+        val projectList = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+        }
+        val projectFiles = projectsDirectory.listFiles { file ->
+            file.isFile && file.extension.equals("bpaint", ignoreCase = true)
+        }?.sortedByDescending { it.lastModified() }.orEmpty()
+
+        if (projectFiles.isEmpty()) {
+            val empty = LinearLayout(this).apply {
+                orientation = LinearLayout.VERTICAL
+                gravity = Gravity.CENTER
+                background = rounded(panel, dp(14), divider, dp(1))
+                setPadding(dp(18), dp(28), dp(18), dp(28))
+                addView(text("Nenhum projeto salvo ainda.", 12f, primaryText, true, false).apply {
+                    gravity = Gravity.CENTER
+                })
+                addView(text("Crie um desenho para ele aparecer aqui.", 9f, muted, false, false).apply {
+                    gravity = Gravity.CENTER
+                    setPadding(0, dp(5), 0, 0)
+                })
+            }
+            projectList.addView(empty, LinearLayout.LayoutParams(-1, dp(112)))
+        } else {
+            projectFiles.forEach { file ->
+                val name = file.nameWithoutExtension.replace('_', ' ')
+                val item = LinearLayout(this).apply {
+                    orientation = LinearLayout.HORIZONTAL
+                    gravity = Gravity.CENTER_VERTICAL
+                    background = rounded(panel, dp(12), divider, dp(1))
+                    setPadding(dp(12), dp(8), dp(8), dp(8))
+                    setOnClickListener { openProject(file) }
+                }
+                val previewFile = projectThumbnailFile(file.nameWithoutExtension)
+                val previewBitmap = if (previewFile.exists()) {
+                    BitmapFactory.decodeFile(previewFile.absolutePath)
+                } else {
+                    null
+                }
+                val preview = ImageView(this).apply {
+                    background = rounded(elevatedPanel, dp(8), divider, dp(1))
+                    clipToOutline = true
+                    scaleType = ImageView.ScaleType.CENTER_CROP
+                    contentDescription = "Prévia do projeto $name"
+                    if (previewBitmap != null) {
+                        setImageBitmap(previewBitmap)
+                    } else {
+                        setImageDrawable(null)
+                    }
+                }
+                item.addView(FrameLayout(this).apply {
+                    background = rounded(elevatedPanel, dp(8), divider, dp(1))
+                    addView(preview, FrameLayout.LayoutParams(-1, -1))
+                    if (previewBitmap == null) {
+                        addView(text("BP", 13f, accentBright, true, true).apply {
+                            gravity = Gravity.CENTER
+                        }, FrameLayout.LayoutParams(-1, -1))
+                    }
+                }, LinearLayout.LayoutParams(dp(48), dp(58)))
+                val details = LinearLayout(this).apply {
+                    orientation = LinearLayout.VERTICAL
+                    setPadding(dp(11), 0, 0, 0)
+                    addView(text(name, 11f, primaryText, true, false))
+                    val date = java.text.SimpleDateFormat("dd/MM/yyyy • HH:mm", java.util.Locale("pt", "BR"))
+                        .format(java.util.Date(file.lastModified()))
+                    val dimensions = DrawingSurfaceView.readDocumentDimensions(file)
+                    val sizeLabel = dimensions?.let { "${it.first} × ${it.second}" } ?: "Arquivo não reconhecido"
+                    addView(text("$sizeLabel  •  $date", 8f, muted, false, false).apply {
+                        setPadding(0, dp(4), 0, 0)
+                    })
+                }
+                item.addView(details, LinearLayout.LayoutParams(0, -2, 1f))
+                item.addView(iconButton("⋯", "Opções do projeto") { showProjectMenu(it, file) },
+                    LinearLayout.LayoutParams(dp(38), dp(38)))
+                projectList.addView(item, LinearLayout.LayoutParams(-1, dp(76)).apply {
+                    bottomMargin = dp(7)
+                })
+            }
+        }
+        scroll.addView(projectList)
+        root.addView(scroll, LinearLayout.LayoutParams(-1, 0, 1f).apply {
+            topMargin = dp(4)
+        })
+
+        root.addView(text("Projetos salvos localmente • sem conta obrigatória", 8f, muted, false, false).apply {
+            gravity = Gravity.CENTER
+            setPadding(0, dp(8), 0, 0)
+        })
         return root
     }
 
-    private fun buildTopBar(): View {
+    private fun buildStudio(loadExisting: Boolean = false): View {
+        val root = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setBackgroundColor(bg)
+            setPadding(dp(9), dp(7), dp(9), dp(8))
+        }
+
+        root.addView(buildHeader(), LinearLayout.LayoutParams(-1, dp(47)))
+        root.addView(buildToolSelector(), LinearLayout.LayoutParams(-1, dp(46)).apply {
+            topMargin = dp(7)
+        })
+
+        val canvasFrame = FrameLayout(this).apply {
+            background = rounded(elevatedPanel, dp(12), divider, dp(1))
+            setPadding(dp(3), dp(3), dp(3), dp(3))
+        }
+        val surface = DrawingSurfaceView(this, paper, canvasWidth, canvasHeight).apply {
+            brushSettings = currentBrushSettings()
+            selectedTool = this@MainActivity.selectedTool
+            onDocumentChanged = { refreshDocumentStatus() }
+            onViewportChanged = { zoom -> zoomLabel?.text = "${zoom}%" }
+            onColorPicked = { color ->
+                selectedColor = color
+                selectedTool = DrawingSurfaceView.Tool.BRUSH
+                refreshColorSwatches()
+                refreshToolButtons()
+                applyBrushSettings()
+            }
+            contentDescription = "Tela de desenho. Use um dedo para desenhar e dois dedos para mover e ampliar."
+        }
+        drawingSurface = surface
+        canvasFrame.addView(surface, FrameLayout.LayoutParams(-1, -1))
+        val autoSave = autoSaveFile
+        if (loadExisting && autoSave.exists() && surface.loadDocument(autoSave)) {
+            Toast.makeText(this, "Último projeto restaurado.", Toast.LENGTH_SHORT).show()
+        }
+        root.addView(canvasFrame, LinearLayout.LayoutParams(-1, 0, 1f).apply {
+            topMargin = dp(7)
+            bottomMargin = dp(7)
+        })
+
+        root.addView(buildBrushDock(), LinearLayout.LayoutParams(-1, -2))
+        refreshToolButtons()
+        refreshPresetButtons()
+        refreshDocumentStatus()
+        return root
+    }
+
+    private fun buildHeader(): View {
         val row = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
         }
-        val brand = TextView(this).apply {
-            text = "BP"
-            textSize = 13f
-            typeface = Typeface.MONOSPACE
-            setTextColor(bg)
-            gravity = Gravity.CENTER
-            background = rounded(accent, dp(10))
-            layoutParams = LinearLayout.LayoutParams(dp(34), dp(34))
-        }
-        row.addView(brand)
+        row.addView(iconButton("‹", "Voltar para projetos") {
+            saveProject(silent = true)
+            drawingSurface = null
+            setContentView(buildGallery())
+            hideSystemBars()
+        }, LinearLayout.LayoutParams(dp(38), dp(39)))
 
         val titleColumn = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             gravity = Gravity.CENTER_VERTICAL
-            setPadding(dp(9), 0, 0, 0)
+            setPadding(dp(6), 0, 0, 0)
+            setOnClickListener { editProjectName() }
         }
-        titleColumn.addView(label("BIRIRI PAINTS", 12f, primaryTextColor, true, true))
-        titleColumn.addView(label("DRAW STUDIO", 8f, muted, false, false))
-        row.addView(titleColumn, LinearLayout.LayoutParams(0, dp(40), 1f))
-        row.addView(actionButton("DESFAZER") { drawingSurface?.undo() })
-        row.addView(actionButton("REFAZER") { drawingSurface?.redo() },
-            LinearLayout.LayoutParams(dp(60), dp(35)).apply { leftMargin = dp(6) })
+        titleColumn.addView(text("BIRIRI PAINTS", 11f, primaryText, true, true))
+        projectTitleView = text(projectName, 9f, muted, false, false).also {
+            it.id = TITLE_VIEW_ID
+            it.contentDescription = "Nome do projeto. Toque para editar."
+        }
+        titleColumn.addView(projectTitleView)
+        row.addView(titleColumn, LinearLayout.LayoutParams(0, dp(42), 1f))
+
+        row.addView(iconButton("↶", "Desfazer") { drawingSurface?.undo() })
+        row.addView(iconButton("↷", "Refazer") { drawingSurface?.redo() })
+        row.addView(iconButton("▤", "Camadas") { showLayersDialog() })
+        row.addView(iconButton("⋯", "Mais opções") { showEditorMenu(it) })
         return row
     }
 
-    private fun buildToolStrip(): View {
+    private fun buildToolSelector(): View {
+        val scroll = HorizontalScrollView(this).apply {
+            isHorizontalScrollBarEnabled = false
+            clipToPadding = false
+        }
         val row = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
         }
-        brushChip = toolChip("PINCEL", selectedTool == DrawingSurfaceView.Tool.BRUSH) {
-            selectedTool = DrawingSurfaceView.Tool.BRUSH
-            applySettings()
-            refreshToolChips()
-        }
-        eraserChip = toolChip("BORRACHA", selectedTool == DrawingSurfaceView.Tool.ERASER) {
-            selectedTool = DrawingSurfaceView.Tool.ERASER
-            applySettings()
-            refreshToolChips()
-        }
-        row.addView(brushChip, LinearLayout.LayoutParams(dp(105), dp(36)))
-        row.addView(eraserChip, LinearLayout.LayoutParams(dp(112), dp(36)).apply {
-            leftMargin = dp(7)
-        })
-        return row
+        addTool(row, DrawingSurfaceView.Tool.BRUSH, "✎", "Pincel")
+        addTool(row, DrawingSurfaceView.Tool.ERASER, "⌫", "Borracha")
+        addTool(row, DrawingSurfaceView.Tool.LINE, "／", "Linha")
+        addTool(row, DrawingSurfaceView.Tool.RECTANGLE, "□", "Quadro")
+        addTool(row, DrawingSurfaceView.Tool.ELLIPSE, "○", "Elipse")
+        addTool(row, DrawingSurfaceView.Tool.EYEDROPPER, "◉", "Conta-gotas")
+        addTool(row, DrawingSurfaceView.Tool.FILL, "▨", "Preencher")
+        scroll.addView(row)
+        return scroll
     }
 
-    private fun buildBrushPanel(): View {
-        val panelView = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-            setPadding(dp(12), dp(9), dp(12), dp(9))
-            background = rounded(panel, dp(15), divider, dp(1))
-        }
-
-        val sizeRow = LinearLayout(this).apply {
+    private fun addTool(
+        row: LinearLayout,
+        tool: DrawingSurfaceView.Tool,
+        glyph: String,
+        name: String
+    ) {
+        val chip = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
-            gravity = Gravity.CENTER_VERTICAL
-        }
-        sizeRow.addView(label("ESPESSURA", 9f, muted, true, true))
-        sizeRow.addView(Space(this), LinearLayout.LayoutParams(0, 1, 1f))
-        sizeValue = label("${brushSize.toInt()} dp", 11f, primaryTextColor, true, false)
-        sizeRow.addView(sizeValue)
-        panelView.addView(sizeRow)
-
-        val sizeSeek = SeekBar(this).apply {
-            max = 95
-            progress = (brushSize.toInt() - 1).coerceIn(0, 95)
-            tintSeekbar(this)
-            setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
-                override fun onProgressChanged(seekBar: SeekBar?, progress: Int, fromUser: Boolean) {
-                    brushSize = (progress + 1).toFloat()
-                    sizeValue?.text = "${brushSize.toInt()} dp"
-                    applySettings()
-                }
-                override fun onStartTrackingTouch(seekBar: SeekBar?) = Unit
-                override fun onStopTrackingTouch(seekBar: SeekBar?) = Unit
-            })
-        }
-        panelView.addView(sizeSeek, LinearLayout.LayoutParams(-1, dp(29)))
-
-        val opacityRow = LinearLayout(this).apply {
-            orientation = LinearLayout.HORIZONTAL
-            gravity = Gravity.CENTER_VERTICAL
-        }
-        opacityRow.addView(label("OPACIDADE", 9f, muted, true, true))
-        opacityRow.addView(Space(this), LinearLayout.LayoutParams(0, 1, 1f))
-        opacityValue = label("100%", 11f, primaryTextColor, true, false)
-        opacityRow.addView(opacityValue)
-        panelView.addView(opacityRow, LinearLayout.LayoutParams(-1, dp(20)).apply {
-            topMargin = dp(2)
-        })
-
-        val opacitySeek = SeekBar(this).apply {
-            max = 100
-            progress = 100
-            tintSeekbar(this)
-            setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
-                override fun onProgressChanged(seekBar: SeekBar?, progress: Int, fromUser: Boolean) {
-                    brushOpacity = progress.coerceAtLeast(5) / 100f
-                    opacityValue?.text = "${(brushOpacity * 100).toInt()}%"
-                    applySettings()
-                }
-                override fun onStartTrackingTouch(seekBar: SeekBar?) = Unit
-                override fun onStopTrackingTouch(seekBar: SeekBar?) = Unit
-            })
-        }
-        panelView.addView(opacitySeek, LinearLayout.LayoutParams(-1, dp(29)))
-
-        val colorRow = LinearLayout(this).apply {
-            orientation = LinearLayout.HORIZONTAL
-            gravity = Gravity.CENTER_VERTICAL
-        }
-        colorRow.addView(label("COR", 9f, muted, true, true))
-        val scroller = HorizontalScrollView(this).apply {
-            isHorizontalScrollBarEnabled = false
-            addView(buildColorSwatches())
-        }
-        colorRow.addView(scroller, LinearLayout.LayoutParams(0, dp(34), 1f).apply {
-            leftMargin = dp(10)
-        })
-        panelView.addView(colorRow, LinearLayout.LayoutParams(-1, dp(34)).apply {
-            topMargin = dp(3)
-        })
-
-        val pressureRow = LinearLayout(this).apply {
-            orientation = LinearLayout.HORIZONTAL
-            gravity = Gravity.CENTER_VERTICAL
-        }
-        val pressureText = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-            addView(label("PRESSÃO", 10f, primaryTextColor, true, false))
-            addView(label("Variação com caneta compatível", 8f, muted, false, false))
-        }
-        pressureRow.addView(pressureText, LinearLayout.LayoutParams(0, dp(34), 1f))
-        val pressureSwitch = Switch(this).apply {
-            isChecked = pressureEnabled
-            thumbTintList = ColorStateList.valueOf(accentBright)
-            trackTintList = ColorStateList.valueOf(accent)
-            setOnCheckedChangeListener { _, checked ->
-                pressureEnabled = checked
-                applySettings()
+            gravity = Gravity.CENTER
+            background = rounded(
+                if (selectedTool == tool) selectedPanel else panel,
+                dp(10),
+                if (selectedTool == tool) accent else divider,
+                dp(1)
+            )
+            setPadding(dp(11), 0, dp(11), 0)
+            contentDescription = name
+            setOnClickListener {
+                selectedTool = tool
+                drawingSurface?.selectedTool = tool
+                refreshToolButtons()
             }
         }
-        pressureRow.addView(pressureSwitch)
-        panelView.addView(pressureRow, LinearLayout.LayoutParams(-1, dp(36)).apply {
-            topMargin = dp(2)
+        val icon = text(glyph, 17f, if (selectedTool == tool) accentBright else primaryText, true, false)
+        chip.addView(icon)
+        chip.addView(text(name, 10f, if (selectedTool == tool) accentBright else primaryText, true, false).apply {
+            setPadding(dp(6), 0, 0, 0)
         })
+        row.addView(chip, LinearLayout.LayoutParams(-2, dp(37)).apply {
+            rightMargin = dp(6)
+        })
+        toolButtons[tool] = chip.getChildAt(0) as TextView
+    }
 
-        return panelView
+    private fun buildBrushDock(): View {
+        val dock = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            background = rounded(panel, dp(14), divider, dp(1))
+            setPadding(dp(11), dp(8), dp(11), dp(8))
+        }
+
+        val presets = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+        }
+        presets.addView(text("PINCEL", 9f, muted, true, true))
+        presets.addView(Space(this), LinearLayout.LayoutParams(0, 1, 1f))
+        addPreset(presets, BrushKind.PEN, "Caneta")
+        addPreset(presets, BrushKind.PENCIL, "Lápis")
+        addPreset(presets, BrushKind.MARKER, "Marcador")
+        dock.addView(presets, LinearLayout.LayoutParams(-1, dp(32)))
+
+        val sizeRow = buildSliderRow("TAMANHO", brushSize.toInt().toString(), 1, 120, brushSize.toInt()) { value ->
+            brushSize = value.toFloat()
+            sizeValue?.text = brushSize.toInt().toString()
+            applyBrushSettings()
+        }
+        sizeValue = sizeRow.second
+        dock.addView(sizeRow.first, LinearLayout.LayoutParams(-1, dp(43)))
+
+        val opacityRow = buildSliderRow("OPACIDADE", "100%", 5, 100, 100) { value ->
+            brushOpacity = value / 100f
+            opacityValue?.text = "${(brushOpacity * 100).toInt()}%"
+            applyBrushSettings()
+        }
+        opacityValue = opacityRow.second
+        dock.addView(opacityRow.first, LinearLayout.LayoutParams(-1, dp(43)))
+
+        val stabilizerRow = buildSliderRow("ESTABILIZADOR", stabilizer.toInt().toString(), 0, 100, stabilizer.toInt()) { value ->
+            stabilizer = value.toFloat()
+            stabilizerValue?.text = value.toString()
+            applyBrushSettings()
+        }
+        stabilizerValue = stabilizerRow.second
+        dock.addView(stabilizerRow.first, LinearLayout.LayoutParams(-1, dp(43)))
+
+        val colors = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+        }
+        colors.addView(text("COR", 9f, muted, true, true))
+        val colorScroller = HorizontalScrollView(this).apply {
+            isHorizontalScrollBarEnabled = false
+            colorSwatchScroller = this
+            addView(buildColorSwatches())
+        }
+        colors.addView(colorScroller, LinearLayout.LayoutParams(0, dp(35), 1f).apply {
+            leftMargin = dp(9)
+        })
+        colors.addView(iconButton("+", "Escolher outra cor") { showCustomColorDialog() },
+            LinearLayout.LayoutParams(dp(34), dp(34)))
+        dock.addView(colors, LinearLayout.LayoutParams(-1, dp(35)))
+
+        val footer = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+        }
+        footer.addView(text("ZOOM", 8f, muted, true, true))
+        zoomLabel = text("100%", 9f, primaryText, true, false).also {
+            it.setPadding(dp(5), 0, dp(8), 0)
+        }
+        footer.addView(zoomLabel)
+        footer.addView(iconButton(if (pressureEnabled) "P ON" else "P OFF", "Alternar pressão da caneta") {
+            pressureEnabled = !pressureEnabled
+            (it as TextView).text = if (pressureEnabled) "P ON" else "P OFF"
+            applyBrushSettings()
+        }, LinearLayout.LayoutParams(dp(58), dp(30)))
+        footer.addView(iconButton("1:1", "Centralizar tela") { drawingSurface?.resetViewport() },
+            LinearLayout.LayoutParams(dp(43), dp(30)).apply { leftMargin = dp(4) })
+        footer.addView(Space(this), LinearLayout.LayoutParams(0, 1, 1f))
+        layerSummary = text("1 camada", 8f, muted, false, false)
+        footer.addView(layerSummary)
+        footer.addView(iconButton("Salvar", "Salvar projeto") { saveProject(silent = false) },
+            LinearLayout.LayoutParams(dp(63), dp(31)).apply { leftMargin = dp(5) })
+        footer.addView(iconButton("PNG", "Exportar PNG") { beginPngExport() },
+            LinearLayout.LayoutParams(dp(51), dp(31)).apply { leftMargin = dp(5) })
+        dock.addView(footer, LinearLayout.LayoutParams(-1, dp(34)).apply {
+            topMargin = dp(4)
+        })
+        return dock
+    }
+
+    private fun addPreset(row: LinearLayout, kind: BrushKind, name: String) {
+        val button = text(name, 9f, if (brushKind == kind) accentBright else primaryText, true, false).apply {
+            gravity = Gravity.CENTER
+            background = rounded(
+                if (brushKind == kind) selectedPanel else elevatedPanel,
+                dp(8),
+                if (brushKind == kind) accent else divider,
+                dp(1)
+            )
+            setPadding(dp(8), 0, dp(8), 0)
+            setOnClickListener {
+                brushKind = kind
+                refreshPresetButtons()
+                applyBrushSettings()
+            }
+        }
+        row.addView(button, LinearLayout.LayoutParams(-2, dp(27)).apply {
+            leftMargin = dp(4)
+        })
+        presetButtons[kind] = button
+    }
+
+    private fun buildSliderRow(
+        title: String,
+        initialValue: String,
+        minValue: Int,
+        maxValue: Int,
+        initialProgress: Int,
+        onChange: (Int) -> Unit
+    ): Pair<View, TextView> {
+        val row = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+        }
+        row.addView(text(title, 8f, muted, true, true), LinearLayout.LayoutParams(dp(83), -2))
+        val seek = SeekBar(this).apply {
+            max = maxValue - minValue
+            progress = (initialProgress - minValue).coerceIn(0, max)
+            progressTintList = ColorStateList.valueOf(accent)
+            thumbTintList = ColorStateList.valueOf(accentBright)
+            progressBackgroundTintList = ColorStateList.valueOf(divider)
+            setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
+                override fun onProgressChanged(seekBar: SeekBar?, progress: Int, fromUser: Boolean) {
+                    onChange(progress + minValue)
+                }
+                override fun onStartTrackingTouch(seekBar: SeekBar?) = Unit
+                override fun onStopTrackingTouch(seekBar: SeekBar?) = Unit
+            })
+        }
+        row.addView(seek, LinearLayout.LayoutParams(0, dp(34), 1f))
+        val value = text(initialValue, 9f, primaryText, true, false).apply {
+            gravity = Gravity.END or Gravity.CENTER_VERTICAL
+        }
+        row.addView(value, LinearLayout.LayoutParams(dp(38), -2))
+        return row to value
     }
 
     private fun buildColorSwatches(): View {
@@ -295,66 +619,57 @@ class MainActivity : Activity() {
                 setOnClickListener {
                     selectedColor = color
                     refreshColorSwatches()
-                    applySettings()
+                    applyBrushSettings()
                 }
             }
-            row.addView(swatch, LinearLayout.LayoutParams(dp(25), dp(25)).apply {
-                rightMargin = dp(8)
+            row.addView(swatch, LinearLayout.LayoutParams(dp(24), dp(24)).apply {
+                rightMargin = dp(7)
             })
             colorSwatches.add(swatch to color)
         }
         return row
     }
 
-    private fun actionButton(value: String, action: () -> Unit) = TextView(this).apply {
-        text = value
-        textSize = 8f
-        typeface = Typeface.DEFAULT_BOLD
-        setTextColor(primaryTextColor)
-        gravity = Gravity.CENTER
-        background = rounded(selectedPanel, dp(9), divider, dp(1))
-        setOnClickListener { action() }
-        layoutParams = LinearLayout.LayoutParams(dp(60), dp(35))
+    private fun iconButton(glyph: String, description: String, action: (View) -> Unit): TextView {
+        return text(glyph, if (glyph.length > 2) 9f else 17f, primaryText, true, false).apply {
+            gravity = Gravity.CENTER
+            background = rounded(elevatedPanel, dp(9), divider, dp(1))
+            contentDescription = description
+            isClickable = true
+            isFocusable = true
+            setOnClickListener { action(it) }
+            if (glyph.length <= 2) layoutParams = LinearLayout.LayoutParams(dp(37), dp(37)).apply {
+                leftMargin = dp(4)
+            }
+        }
     }
 
-    private fun toolChip(value: String, isSelected: Boolean, action: () -> Unit) =
-        TextView(this).apply {
-            text = value
-            textSize = 10f
-            typeface = Typeface.DEFAULT_BOLD
-            gravity = Gravity.CENTER
-            setTextColor(if (isSelected) accentBright else primaryTextColor)
-            background = rounded(
-                if (isSelected) selectedPanel else panel,
-                dp(10),
-                if (isSelected) accent else divider,
-                dp(1)
-            )
-            setOnClickListener { action() }
-        }
-
-    private fun label(value: String, size: Float, color: Int, bold: Boolean, mono: Boolean) =
-        TextView(this).apply {
-            text = value
-            textSize = size
-            setTextColor(color)
-            typeface = if (mono) Typeface.MONOSPACE else Typeface.DEFAULT
-            if (bold) setTypeface(typeface, Typeface.BOLD)
-            gravity = Gravity.CENTER_VERTICAL
-        }
+    private fun text(
+        value: String,
+        size: Float,
+        color: Int,
+        bold: Boolean,
+        mono: Boolean
+    ): TextView = TextView(this).apply {
+        text = value
+        textSize = size
+        setTextColor(color)
+        typeface = if (mono) Typeface.MONOSPACE else Typeface.DEFAULT
+        if (bold) setTypeface(typeface, Typeface.BOLD)
+        gravity = Gravity.CENTER_VERTICAL
+        maxLines = 1
+    }
 
     private fun rounded(
         color: Int,
-        radiusPx: Int,
+        radius: Int,
         strokeColor: Int? = null,
-        strokeWidthPx: Int = 0
+        strokeWidth: Int = 0
     ) = GradientDrawable().apply {
         shape = GradientDrawable.RECTANGLE
         setColor(color)
-        cornerRadius = radiusPx.toFloat()
-        if (strokeColor != null && strokeWidthPx > 0) {
-            setStroke(strokeWidthPx, strokeColor)
-        }
+        cornerRadius = dp(radius).toFloat()
+        if (strokeColor != null && strokeWidth > 0) setStroke(dp(strokeWidth), strokeColor)
     }
 
     private fun swatchBackground(color: Int, selected: Boolean) = GradientDrawable().apply {
@@ -363,38 +678,45 @@ class MainActivity : Activity() {
         setStroke(dp(if (selected) 3 else 1), if (selected) accentBright else divider)
     }
 
-    private fun tintSeekbar(seekBar: SeekBar) {
-        seekBar.progressTintList = ColorStateList.valueOf(accent)
-        seekBar.thumbTintList = ColorStateList.valueOf(accentBright)
-        seekBar.progressBackgroundTintList = ColorStateList.valueOf(divider)
-    }
-
-    private fun refreshColorSwatches() {
-        colorSwatches.forEach { (view, color) ->
-            view.background = swatchBackground(color, color == selectedColor)
-        }
-    }
-
-    private fun refreshToolChips() {
-        val brushSelected = selectedTool == DrawingSurfaceView.Tool.BRUSH
-        brushChip?.apply {
-            setTextColor(if (brushSelected) accentBright else primaryTextColor)
-            background = rounded(
-                if (brushSelected) selectedPanel else panel,
-                dp(10),
-                if (brushSelected) accent else divider,
-                dp(1)
-            )
-        }
-        eraserChip?.apply {
-            val selected = selectedTool == DrawingSurfaceView.Tool.ERASER
-            setTextColor(if (selected) accentBright else primaryTextColor)
-            background = rounded(
+    private fun refreshToolButtons() {
+        toolButtons.forEach { (tool, view) ->
+            val parent = view.parent as? LinearLayout ?: return@forEach
+            val selected = selectedTool == tool
+            parent.background = rounded(
                 if (selected) selectedPanel else panel,
                 dp(10),
                 if (selected) accent else divider,
                 dp(1)
             )
+            view.setTextColor(if (selected) accentBright else primaryText)
+            for (i in 1 until parent.childCount) {
+                (parent.getChildAt(i) as? TextView)?.setTextColor(if (selected) accentBright else primaryText)
+            }
+        }
+    }
+
+    private fun refreshPresetButtons() {
+        presetButtons.forEach { (kind, view) ->
+            val selected = brushKind == kind
+            view.setTextColor(if (selected) accentBright else primaryText)
+            view.background = rounded(
+                if (selected) selectedPanel else elevatedPanel,
+                dp(8),
+                if (selected) accent else divider,
+                dp(1)
+            )
+        }
+    }
+
+    private fun refreshColorSwatches() {
+        val scroller = colorSwatchScroller
+        if (scroller != null) {
+            scroller.removeAllViews()
+            scroller.addView(buildColorSwatches())
+        } else {
+            colorSwatches.forEach { (view, color) ->
+                view.background = swatchBackground(color, color == selectedColor)
+            }
         }
     }
 
@@ -402,16 +724,670 @@ class MainActivity : Activity() {
         sizeDp = brushSize,
         colorArgb = selectedColor,
         opacity = brushOpacity,
-        pressureEnabled = pressureEnabled
+        pressureEnabled = pressureEnabled,
+        stabilizer = stabilizer,
+        kind = brushKind
     )
 
-    private fun applySettings() {
-        drawingSurface?.let {
-            it.brushSettings = currentBrushSettings()
-            it.selectedTool = selectedTool
+    private fun applyBrushSettings() {
+        drawingSurface?.let { surface ->
+            surface.brushSettings = currentBrushSettings()
+            surface.selectedTool = selectedTool
+        }
+    }
+
+    private fun refreshDocumentStatus() {
+        val count = drawingSurface?.layerInfo()?.size ?: 1
+        layerSummary?.text = "$count camadas"
+    }
+
+    private fun showLayersDialog() {
+        val surface = drawingSurface ?: return
+        lateinit var dialog: AlertDialog
+        val content = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(16), dp(10), dp(16), dp(6))
+            background = GradientDrawable().apply {
+                setColor(panel)
+                cornerRadius = dp(16).toFloat()
+            }
+        }
+        val header = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+        }
+        header.addView(text("ORGANIZAÇÃO DO DESENHO", 9f, muted, true, true),
+            LinearLayout.LayoutParams(0, dp(35), 1f))
+        header.addView(iconButton("+", "Adicionar camada") {
+            dialog.dismiss()
+            if (surface.layerInfo().size >= 8) {
+                Toast.makeText(this, "Limite de 8 camadas nesta versão.", Toast.LENGTH_SHORT).show()
+            } else {
+                surface.addLayer()
+            }
+            refreshDocumentStatus()
+            showLayersDialog()
+        }, LinearLayout.LayoutParams(dp(35), dp(35)))
+        content.addView(header)
+
+        surface.layerInfo().forEach { layer ->
+            val row = LinearLayout(this).apply {
+                orientation = LinearLayout.HORIZONTAL
+                gravity = Gravity.CENTER_VERTICAL
+                background = rounded(
+                    if (layer.isCurrent) selectedPanel else elevatedPanel,
+                    dp(9),
+                    if (layer.isCurrent) accent else divider,
+                    dp(1)
+                )
+                setPadding(dp(6), dp(3), dp(4), dp(3))
+                setOnClickListener {
+                    dialog.dismiss()
+                    surface.selectLayer(layer.id)
+                    showLayersDialog()
+                }
+                setOnLongClickListener {
+                    dialog.dismiss()
+                    renameLayer(layer.id, layer.name)
+                    true
+                }
+            }
+            row.addView(text(if (layer.visible) "◉" else "○", 15f, accentBright, true, false).apply {
+                gravity = Gravity.CENTER
+                setOnClickListener {
+                    dialog.dismiss()
+                    surface.toggleLayerVisibility(layer.id)
+                    showLayersDialog()
+                }
+            }, LinearLayout.LayoutParams(dp(30), dp(35)))
+            row.addView(text(layer.name, 9f, primaryText, layer.isCurrent, false),
+                LinearLayout.LayoutParams(0, dp(35), 1f))
+            row.addView(dialogAction(blendShortLabel(layer.blendMode)) {
+                dialog.dismiss()
+                showLayerBlendDialog(layer.id)
+            }, LinearLayout.LayoutParams(dp(52), dp(32)).apply {
+                leftMargin = dp(3)
+            })
+            row.addView(dialogAction("↑") {
+                dialog.dismiss()
+                surface.moveLayer(layer.id, 1)
+                showLayersDialog()
+            })
+            row.addView(dialogAction("↓") {
+                dialog.dismiss()
+                surface.moveLayer(layer.id, -1)
+                showLayersDialog()
+            })
+            row.addView(dialogAction(if (layer.locked) "L" else "U") {
+                dialog.dismiss()
+                surface.toggleLayerLock(layer.id)
+                showLayersDialog()
+            })
+            content.addView(row, LinearLayout.LayoutParams(-1, dp(43)).apply {
+                topMargin = dp(5)
+            })
+        }
+
+        content.addView(text("OPACIDADE DA CAMADA ATIVA", 8f, muted, true, true).apply {
+            setPadding(0, dp(10), 0, 0)
+        })
+        val current = surface.layerInfo().firstOrNull { it.isCurrent }
+        val opacity = SeekBar(this).apply {
+            max = 100
+            progress = ((current?.opacity ?: 1f) * 100).toInt()
+            progressTintList = ColorStateList.valueOf(accent)
+            thumbTintList = ColorStateList.valueOf(accentBright)
+            setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
+                override fun onProgressChanged(seekBar: SeekBar?, progress: Int, fromUser: Boolean) {
+                    current?.let { surface.setLayerOpacity(it.id, progress / 100f) }
+                }
+                override fun onStartTrackingTouch(seekBar: SeekBar?) = Unit
+                override fun onStopTrackingTouch(seekBar: SeekBar?) = Unit
+            })
+        }
+        content.addView(opacity)
+
+        val actions = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER
+        }
+        actions.addView(dialogAction("Duplicar") {
+            dialog.dismiss()
+            if (surface.layerInfo().size >= 8) {
+                Toast.makeText(this, "Limite de 8 camadas nesta versão.", Toast.LENGTH_SHORT).show()
+            } else {
+                surface.duplicateCurrentLayer()
+            }
+            refreshDocumentStatus()
+            showLayersDialog()
+        }, LinearLayout.LayoutParams(0, dp(37), 1f))
+        actions.addView(dialogAction("Excluir") {
+            dialog.dismiss()
+            surface.deleteCurrentLayer()
+            refreshDocumentStatus()
+            showLayersDialog()
+        }, LinearLayout.LayoutParams(0, dp(37), 1f).apply { leftMargin = dp(6) })
+        content.addView(actions, LinearLayout.LayoutParams(-1, dp(43)).apply {
+            topMargin = dp(8)
+        })
+
+        dialog = AlertDialog.Builder(this)
+            .setTitle("Camadas")
+            .setView(content)
+            .setPositiveButton("Concluir", null)
+            .create()
+        dialog.show()
+    }
+
+    private fun blendShortLabel(mode: DrawingSurfaceView.LayerBlendMode): String =
+        when (mode) {
+            DrawingSurfaceView.LayerBlendMode.NORMAL -> "NORMAL"
+            DrawingSurfaceView.LayerBlendMode.MULTIPLY -> "MULT"
+            DrawingSurfaceView.LayerBlendMode.SCREEN -> "TELA"
+            DrawingSurfaceView.LayerBlendMode.ADD -> "SOMA"
+        }
+
+    private fun showLayerBlendDialog(layerId: Int) {
+        val modes = DrawingSurfaceView.LayerBlendMode.entries.toTypedArray()
+        val labels = arrayOf("Normal", "Multiplicar", "Tela", "Adicionar")
+        AlertDialog.Builder(this)
+            .setTitle("Modo de mesclagem")
+            .setItems(labels) { _, which ->
+                drawingSurface?.setLayerBlendMode(layerId, modes[which])
+                showLayersDialog()
+            }
+            .setNegativeButton("Cancelar", null)
+            .show()
+    }
+
+    private fun dialogAction(value: String, action: () -> Unit): TextView {
+        return text(value, 9f, primaryText, true, false).apply {
+            gravity = Gravity.CENTER
+            background = rounded(selectedPanel, dp(8), divider, dp(1))
+            setOnClickListener { action() }
+            layoutParams = LinearLayout.LayoutParams(dp(36), dp(32)).apply {
+                leftMargin = dp(3)
+            }
+        }
+    }
+
+    private fun renameLayer(id: Int, initialName: String) {
+        val edit = EditText(this).apply {
+            setText(initialName)
+            setTextColor(primaryText)
+            setPadding(dp(14), dp(9), dp(14), dp(9))
+        }
+        AlertDialog.Builder(this)
+            .setTitle("Renomear camada")
+            .setView(edit)
+            .setNegativeButton("Cancelar", null)
+            .setPositiveButton("Salvar") { _, _ ->
+                drawingSurface?.renameLayer(id, edit.text.toString())
+                showLayersDialog()
+            }
+            .show()
+    }
+
+    private fun showCustomColorDialog() {
+        val hsv = FloatArray(3)
+        Color.colorToHSV(selectedColor, hsv)
+        var alpha = Color.alpha(selectedColor)
+        var previewColor = selectedColor
+
+        val content = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(20), dp(8), dp(20), dp(4))
+        }
+        val preview = View(this).apply {
+            background = rounded(previewColor, dp(10), divider, dp(1))
+        }
+        content.addView(preview, LinearLayout.LayoutParams(-1, dp(42)))
+
+        val hexInput = EditText(this).apply {
+            setText(String.format("#%08X", previewColor))
+            setTextColor(primaryText)
+            hint = "#AARRGGBB"
+            setSingleLine(true)
+        }
+        content.addView(hexInput, LinearLayout.LayoutParams(-1, dp(52)).apply {
+            topMargin = dp(7)
+        })
+
+        fun updatePreview() {
+            previewColor = Color.HSVToColor(alpha, hsv)
+            preview.background = rounded(previewColor, dp(10), divider, dp(1))
+            hexInput.setText(String.format("#%08X", previewColor))
+            hexInput.setSelection(hexInput.text.length)
+        }
+
+        fun addColorSlider(
+            title: String,
+            maxValue: Int,
+            initial: Int,
+            onValue: (Int) -> Unit
+        ) {
+            val row = LinearLayout(this).apply {
+                orientation = LinearLayout.HORIZONTAL
+                gravity = Gravity.CENTER_VERTICAL
+            }
+            row.addView(text(title, 8f, muted, true, true), LinearLayout.LayoutParams(dp(35), -2))
+            val seek = SeekBar(this).apply {
+                max = maxValue
+                progress = initial.coerceIn(0, maxValue)
+                progressTintList = ColorStateList.valueOf(accent)
+                thumbTintList = ColorStateList.valueOf(accentBright)
+                progressBackgroundTintList = ColorStateList.valueOf(divider)
+                setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
+                    override fun onProgressChanged(seekBar: SeekBar?, progress: Int, fromUser: Boolean) {
+                        onValue(progress)
+                        updatePreview()
+                    }
+                    override fun onStartTrackingTouch(seekBar: SeekBar?) = Unit
+                    override fun onStopTrackingTouch(seekBar: SeekBar?) = Unit
+                })
+            }
+            row.addView(seek, LinearLayout.LayoutParams(0, dp(35), 1f))
+            content.addView(row, LinearLayout.LayoutParams(-1, dp(39)))
+        }
+
+        addColorSlider("H", 360, hsv[0].toInt()) { hsv[0] = it.toFloat() }
+        addColorSlider("S", 100, (hsv[1] * 100).toInt()) { hsv[1] = it / 100f }
+        addColorSlider("V", 100, (hsv[2] * 100).toInt()) { hsv[2] = it / 100f }
+        addColorSlider("A", 255, alpha) { alpha = it }
+
+        AlertDialog.Builder(this)
+            .setTitle("Seletor de cor")
+            .setView(content)
+            .setNegativeButton("Cancelar", null)
+            .setPositiveButton("Aplicar") { _, _ ->
+                try {
+                    selectedColor = Color.parseColor(hexInput.text.toString().trim())
+                    if (!palette.contains(selectedColor)) palette.add(0, selectedColor)
+                    refreshColorSwatches()
+                    applyBrushSettings()
+                } catch (_: IllegalArgumentException) {
+                    Toast.makeText(this, "Código de cor inválido.", Toast.LENGTH_SHORT).show()
+                }
+            }
+            .show()
+    }
+
+    private fun showEditorMenu(anchor: View) {
+        val menu = PopupMenu(this, anchor)
+        menu.menu.add("Importar imagem")
+        menu.menu.add("Salvar projeto")
+        menu.menu.add("Exportar PNG")
+        menu.menu.add("Nome do projeto")
+        menu.menu.add("Centralizar canvas")
+        menu.setOnMenuItemClickListener { item: MenuItem ->
+            when (item.title.toString()) {
+                "Importar imagem" -> startImageImport()
+                "Salvar projeto" -> saveProject(silent = false)
+                "Exportar PNG" -> beginPngExport()
+                "Nome do projeto" -> editProjectName()
+                "Centralizar canvas" -> drawingSurface?.resetViewport()
+            }
+            true
+        }
+        menu.show()
+    }
+
+    private fun showNewProjectDialog() {
+        val content = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(20), dp(8), dp(20), 0)
+        }
+        val edit = EditText(this).apply {
+            setText("Meu desenho")
+            setTextColor(primaryText)
+            hint = "Nome do projeto"
+            setSingleLine(true)
+        }
+        content.addView(edit)
+        content.addView(text("FORMATO DO CANVAS", 8f, muted, true, true).apply {
+            setPadding(0, dp(15), 0, dp(4))
+        })
+
+        val options = listOf(
+            "Retrato — 1800 × 2400" to (1800 to 2400),
+            "Quadrado — 1800 × 1800" to (1800 to 1800),
+            "Story — 1080 × 1920" to (1080 to 1920),
+            "Paisagem — 2400 × 1600" to (2400 to 1600)
+        )
+        var selectedDimensions = options.first().second
+        val group = RadioGroup(this).apply {
+            orientation = RadioGroup.VERTICAL
+        }
+        options.forEachIndexed { index, option ->
+            val radio = RadioButton(this).apply {
+                id = View.generateViewId()
+                text = option.first
+                textSize = 11f
+                setTextColor(primaryText)
+                buttonTintList = ColorStateList.valueOf(accent)
+                isChecked = index == 0
+                setOnClickListener { selectedDimensions = option.second }
+            }
+            group.addView(radio, RadioGroup.LayoutParams(-1, dp(42)))
+        }
+        content.addView(group)
+
+        AlertDialog.Builder(this)
+            .setTitle("Novo desenho")
+            .setView(content)
+            .setNegativeButton("Cancelar", null)
+            .setPositiveButton("Criar") { _, _ ->
+                val requestedName = edit.text.toString().trim().ifBlank { "Meu desenho" }
+                projectName = uniqueProjectName(requestedName)
+                canvasWidth = selectedDimensions.first
+                canvasHeight = selectedDimensions.second
+                getSharedPreferences("biriri-settings", MODE_PRIVATE).edit()
+                    .putString("last-project", projectName).apply()
+                drawingSurface = null
+                setContentView(buildStudio(loadExisting = false))
+                hideSystemBars()
+            }
+            .show()
+    }
+
+    private fun openProject(file: File) {
+        val dimensions = DrawingSurfaceView.readDocumentDimensions(file)
+        if (dimensions == null) {
+            Toast.makeText(this, "Esse arquivo de projeto está inválido.", Toast.LENGTH_LONG).show()
+            return
+        }
+        canvasWidth = dimensions.first
+        canvasHeight = dimensions.second
+        projectName = file.nameWithoutExtension.replace('_', ' ')
+        getSharedPreferences("biriri-settings", MODE_PRIVATE).edit()
+            .putString("last-project", projectName).apply()
+        drawingSurface = null
+        setContentView(buildStudio(loadExisting = true))
+        hideSystemBars()
+    }
+
+    private fun showProjectMenu(anchor: View, file: File) {
+        val menu = PopupMenu(this, anchor)
+        menu.menu.add("Abrir")
+        menu.menu.add("Renomear")
+        menu.menu.add("Excluir")
+        menu.setOnMenuItemClickListener { item ->
+            when (item.title.toString()) {
+                "Abrir" -> openProject(file)
+                "Renomear" -> {
+                    val edit = EditText(this).apply {
+                        setText(file.nameWithoutExtension.replace('_', ' '))
+                        setTextColor(primaryText)
+                    }
+                    AlertDialog.Builder(this)
+                        .setTitle("Renomear projeto")
+                        .setView(edit)
+                        .setNegativeButton("Cancelar", null)
+                        .setPositiveButton("Salvar") { _, _ ->
+                            val newName = uniqueProjectName(edit.text.toString().trim().ifBlank {
+                                file.nameWithoutExtension
+                            }, file)
+                            val renamedFile = File(projectsDirectory, safeProjectFileName(newName) + ".bpaint")
+                            val renamed = file.renameTo(renamedFile)
+                            if (renamed) {
+                                val oldThumbnail = projectThumbnailFile(file.nameWithoutExtension)
+                                if (oldThumbnail.exists()) {
+                                    oldThumbnail.renameTo(projectThumbnailFile(renamedFile.nameWithoutExtension))
+                                }
+                            }
+                            setContentView(buildGallery())
+                        }
+                        .show()
+                }
+                "Excluir" -> AlertDialog.Builder(this)
+                    .setTitle("Excluir projeto?")
+                    .setMessage("O arquivo local será removido deste aparelho.")
+                    .setNegativeButton("Cancelar", null)
+                    .setPositiveButton("Excluir") { _, _ ->
+                        file.delete()
+                        projectThumbnailFile(file.nameWithoutExtension).delete()
+                        setContentView(buildGallery())
+                    }
+                    .show()
+            }
+            true
+        }
+        menu.show()
+    }
+
+    private fun showPreferencesDialog() {
+        val message = "O BIRIRI PAINTS está em desenvolvimento. O projeto é salvo localmente e a interface usa o tema AMOLED roxo/preto."
+        AlertDialog.Builder(this)
+            .setTitle("Preferências")
+            .setMessage(message)
+            .setPositiveButton("Fechar", null)
+            .show()
+    }
+
+    private fun migrateLegacyProject() {
+        val legacyFile = File(filesDir, "workspace/last-project.bpaint")
+        if (!legacyFile.exists()) return
+
+        projectsDirectory.mkdirs()
+        val preferredTarget = File(
+            projectsDirectory,
+            safeProjectFileName(projectName) + ".bpaint"
+        )
+        val target = if (preferredTarget.exists()) {
+            File(
+                projectsDirectory,
+                safeProjectFileName(uniqueProjectName("${projectName} importado")) + ".bpaint"
+            )
+        } else {
+            preferredTarget
+        }
+
+        if (legacyFile.renameTo(target)) {
+            projectName = target.nameWithoutExtension.replace('_', ' ')
+            getSharedPreferences("biriri-settings", MODE_PRIVATE).edit()
+                .putString("last-project", projectName).apply()
+        }
+    }
+
+    private fun uniqueProjectName(requested: String, currentFile: File? = null): String {
+        val base = requested.take(35).ifBlank { "Meu desenho" }
+        var candidate = base
+        var suffix = 2
+        while (File(projectsDirectory, safeProjectFileName(candidate) + ".bpaint").exists() &&
+            File(projectsDirectory, safeProjectFileName(candidate) + ".bpaint") != currentFile
+        ) {
+            candidate = "$base ($suffix)"
+            suffix++
+        }
+        return candidate
+    }
+
+    private fun safeProjectFileName(value: String): String {
+        val cleaned = value.trim()
+            .replace(Regex("[^\\p{L}\\p{N} _-]"), "")
+            .replace(Regex("\\s+"), "_")
+            .trim('_')
+        return cleaned.ifBlank { "Meu_desenho" }.take(45)
+    }
+
+    private fun editProjectName() {
+        val edit = EditText(this).apply {
+            setText(projectName)
+            setTextColor(primaryText)
+            hint = "Nome do projeto"
+        }
+        AlertDialog.Builder(this)
+            .setTitle("Nome do projeto")
+            .setView(edit)
+            .setNegativeButton("Cancelar", null)
+            .setPositiveButton("Salvar") { _, _ ->
+                val oldFile = autoSaveFile
+                val newName = uniqueProjectName(
+                    edit.text.toString().trim().ifBlank { projectName },
+                    oldFile
+                )
+                projectName = newName
+                val newFile = autoSaveFile
+                if (oldFile.exists() && oldFile != newFile) {
+                    if (!oldFile.renameTo(newFile)) {
+                        projectName = oldFile.nameWithoutExtension.replace('_', ' ')
+                        Toast.makeText(this, "Não foi possível renomear o arquivo do projeto.", Toast.LENGTH_LONG).show()
+                        return@setPositiveButton
+                    }
+                    val oldThumbnail = projectThumbnailFile(oldFile.nameWithoutExtension)
+                    if (oldThumbnail.exists()) {
+                        oldThumbnail.renameTo(projectThumbnailFile(newFile.nameWithoutExtension))
+                    }
+                }
+                getSharedPreferences("biriri-settings", MODE_PRIVATE).edit()
+                    .putString("last-project", projectName).apply()
+                projectTitleView?.text = projectName
+                saveProject(silent = true)
+            }
+            .show()
+    }
+
+    private fun saveProject(silent: Boolean) {
+        try {
+            drawingSurface?.let { surface ->
+                surface.saveDocument(autoSaveFile)
+                updateProjectThumbnail(surface)
+            }
+            if (!silent) Toast.makeText(this, "Projeto salvo neste aparelho.", Toast.LENGTH_SHORT).show()
+        } catch (error: Exception) {
+            Toast.makeText(this, "Não foi possível salvar: ${error.localizedMessage}", Toast.LENGTH_LONG).show()
+        }
+    }
+
+    private fun projectThumbnailFile(baseName: String): File =
+        File(projectsDirectory, "$baseName.preview.png")
+
+    private fun updateProjectThumbnail(surface: DrawingSurfaceView) {
+        var fullSize: Bitmap? = null
+        var thumbnail: Bitmap? = null
+        try {
+            val sourceBitmap = surface.exportBitmap()
+            fullSize = sourceBitmap
+            val previewBitmap = Bitmap.createBitmap(120, 160, Bitmap.Config.ARGB_8888)
+            thumbnail = previewBitmap
+            val canvas = android.graphics.Canvas(previewBitmap)
+            canvas.drawColor(paper)
+            val scale = minOf(120f / sourceBitmap.width, 160f / sourceBitmap.height)
+            val width = sourceBitmap.width * scale
+            val height = sourceBitmap.height * scale
+            val left = (120f - width) / 2f
+            val top = (160f - height) / 2f
+            val paint = android.graphics.Paint(
+                android.graphics.Paint.ANTI_ALIAS_FLAG or android.graphics.Paint.FILTER_BITMAP_FLAG
+            )
+            canvas.drawBitmap(
+                sourceBitmap,
+                null,
+                android.graphics.RectF(left, top, left + width, top + height),
+                paint
+            )
+            projectsDirectory.mkdirs()
+            java.io.FileOutputStream(projectThumbnailFile(autoSaveFile.nameWithoutExtension)).use { output ->
+                previewBitmap.compress(Bitmap.CompressFormat.PNG, 100, output)
+            }
+        } catch (_: Exception) {
+            // Thumbnail failure must never block the project save.
+        } finally {
+            thumbnail?.recycle()
+            fullSize?.recycle()
+        }
+    }
+
+    private fun startImageImport() {
+        val intent = Intent(Intent.ACTION_OPEN_DOCUMENT).apply {
+            addCategory(Intent.CATEGORY_OPENABLE)
+            type = "image/*"
+        }
+        try {
+            startActivityForResult(intent, REQUEST_IMPORT)
+        } catch (_: Exception) {
+            Toast.makeText(this, "Não foi possível abrir o seletor de imagens.", Toast.LENGTH_LONG).show()
+        }
+    }
+
+    private fun importImageAsLayer(uri: Uri) {
+        val surface = drawingSurface ?: return
+        try {
+            val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+            contentResolver.openInputStream(uri)?.use { stream ->
+                BitmapFactory.decodeStream(stream, null, bounds)
+            } ?: throw IllegalStateException("Imagem indisponível.")
+
+            if (bounds.outWidth <= 0 || bounds.outHeight <= 0) {
+                throw IllegalArgumentException("O arquivo não contém uma imagem válida.")
+            }
+
+            val maxDimension = maxOf(canvasWidth, canvasHeight) * 2
+            var sampleSize = 1
+            while (bounds.outWidth / sampleSize > maxDimension ||
+                bounds.outHeight / sampleSize > maxDimension
+            ) {
+                sampleSize *= 2
+            }
+
+            val options = BitmapFactory.Options().apply {
+                inSampleSize = sampleSize
+                inPreferredConfig = Bitmap.Config.ARGB_8888
+            }
+            val bitmap = contentResolver.openInputStream(uri)?.use { stream ->
+                BitmapFactory.decodeStream(stream, null, options)
+            } ?: throw IllegalArgumentException("Não foi possível decodificar a imagem.")
+
+            val imported = try {
+                surface.importBitmapAsLayer(bitmap, "Imagem ${surface.layerInfo().size}")
+            } finally {
+                bitmap.recycle()
+            }
+
+            if (!imported) {
+                Toast.makeText(
+                    this,
+                    "Não foi possível importar. Verifique o limite de camadas e o tamanho do arquivo.",
+                    Toast.LENGTH_LONG
+                ).show()
+            } else {
+                saveProject(silent = true)
+                refreshDocumentStatus()
+                Toast.makeText(this, "Imagem adicionada como camada.", Toast.LENGTH_SHORT).show()
+            }
+        } catch (error: Exception) {
+            Toast.makeText(
+                this,
+                "Falha ao importar imagem: ${error.localizedMessage}",
+                Toast.LENGTH_LONG
+            ).show()
+        }
+    }
+
+    private fun beginPngExport() {
+        val surface = drawingSurface ?: return
+        saveProject(silent = true)
+        pendingExportBitmap = surface.exportBitmap()
+        val intent = Intent(Intent.ACTION_CREATE_DOCUMENT).apply {
+            addCategory(Intent.CATEGORY_OPENABLE)
+            type = "image/png"
+            putExtra(Intent.EXTRA_TITLE, "${projectName.replace(' ', '_')}.png")
+        }
+        try {
+            startActivityForResult(intent, REQUEST_EXPORT)
+        } catch (_: Exception) {
+            pendingExportBitmap?.recycle()
+            pendingExportBitmap = null
+            Toast.makeText(this, "Não foi possível abrir o seletor de arquivos.", Toast.LENGTH_LONG).show()
         }
     }
 
     private fun dp(value: Int): Int =
         (value * resources.displayMetrics.density).toInt().coerceAtLeast(1)
+
+    companion object {
+        private const val REQUEST_EXPORT = 4102
+        private const val REQUEST_IMPORT = 4103
+        private const val TITLE_VIEW_ID = 0xB171
+    }
 }

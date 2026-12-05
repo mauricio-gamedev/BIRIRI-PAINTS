@@ -1,35 +1,40 @@
 # BIRIRI PAINTS
 
-An Android-first drawing studio designed around a portrait phone workflow.
+A portrait-first Android drawing studio with its own BIRIRI AMOLED visual identity.
 
-## Current foundation
+## Current editor foundation (0.3.0)
 
-- Native Android Activity and native Android view hierarchy for a minimal, direct startup path.
-- Portrait-locked, immersive workspace; the status and navigation bars remain hidden while drawing.
-- AMOLED black interface with deep-purple panels and violet accents.
-- Custom Android drawing surface with touch input and historical MotionEvent samples.
-- Brush and eraser tools, thickness, opacity, color swatches, pressure option, undo, and redo.
-- Light neutral canvas for contrast against the ink.
+- Native Android Activity and View architecture.
+- AMOLED black workspace, deep-purple panels, violet accents, and an immersive portrait layout.
+- Local project gallery: create, open, rename, delete, and keep separate projects on-device, with real canvas thumbnails.
+- Canvas presets: portrait, square, story, and landscape.
+- Import photos as embedded raster layers; imported images remain inside the project.
+- Eyedropper samples visible merged colors.
+- Document-coordinate drawing with two-finger pinch zoom and pan.
+- Pen, Pencil, Marker, Brush, Eraser, Line, Rectangle, Ellipse, Eyedropper, and contiguous Fill.
+- Brush size, opacity, stabilizer, pressure toggle, and a color selector with HSB, alpha, and HEX controls.
+- Editable layers: add, select, duplicate, delete, rename, reorder, show/hide, lock, opacity, and Normal/Multiply/Screen/Add blending.
+- Per-layer raster caching, global undo/redo across strokes and layer creation, and a bounded layer count for phone memory.
+- Versioned local project format, automatic save on pause, and PNG export through Android's file picker.
 
-## Product roadmap
+## Product research and roadmap
 
-1. High-precision drawing engine: stylus input, stabilization, zoom/pan, and rendering performance.
-2. Brush Studio: brush families, thickness, texture, pressure, tilt, and custom presets.
-3. Animated ink brushes: Wiggly-style movement, particles, fluid ink, neon, glitch, and configurable dynamics.
-4. Layers and document model: non-destructive editing, masks, blend modes, autosave, and import/export.
-5. 2D animation: frame timeline, onion skin, playback, and guided in-between frames.
+`docs/IBISPAINT_PRODUCT_RESEARCH.md` maps the principal ibisPaint workflows and separates implemented features from future work. BIRIRI does not copy ibisPaint branding, proprietary assets, brushes, materials, or UI artwork.
+
+Next milestones:
+- Flood fill, selection, and transform tools.
+- Smudge/blur, non-destructive filters, blend modes, clipping, and alpha lock.
+- Brush texture engine, custom brushes, materials, rulers, vector paths, and text tools.
+- Animation frames, onion skin, FPS preview, and export.
 
 ## Build
 
-Open the project in Android Studio with JDK 17 and Android SDK 36. GitHub Actions runs JVM unit tests and assembles the debug APK. It does not rely on an emulator.
+Open the project in Android Studio with JDK 17 and Android SDK 36. GitHub Actions runs JVM unit tests and assembles the debug APK without an emulator. The CI workflow caches its development signing key privately so successive debug APK builds keep the same signing identity.
 
-## Visual identity
+## Engineering
 
-The interface uses AMOLED black, deep-purple surfaces, and violet accents. The drawing canvas remains a clean light surface for contrast. The previously supplied Quarto Verde pack is documented separately as a source-asset archive; its green palette is not the active app theme. See docs/THEME_ASSETS.md.
-
-## Engineering notes
-
-- Package: com.biriri.paints
+- Package: `com.biriri.paints`
 - Min SDK: 26
 - Target SDK: 36
-- See AGENTS.md and docs/SESSION_CHECKPOINT.md.
+- App architecture: native Android UI; no Compose runtime in the startup path.
+- See `AGENTS.md`, `docs/SESSION_CHECKPOINT.md`, `docs/THEME_ASSETS.md`, and `docs/IBISPAINT_PRODUCT_RESEARCH.md`.
