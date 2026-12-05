@@ -191,6 +191,7 @@ class DrawingSurfaceView(
         canvas.translate(originX, originY)
         canvas.scale(scale, scale)
 
+        val targetBounds = RectF(0f, 0f, canvasWidth.toFloat(), canvasHeight.toFloat())
         layers.forEach { layer ->
             if (!layer.visible || layer.opacity <= 0f) return@forEach
             val bitmap = layerBitmap(layer)
@@ -382,6 +383,7 @@ class DrawingSurfaceView(
                 if (index < 0) return
                 layer.strokes.removeAt(index)
                 layer.cacheDirty = true
+                if (layer.isSelectionLayer) selectionOutlineDirty = true
                 redoHistory.add(action)
             }
             is HistoryEntry.LayerAdded -> {
@@ -409,6 +411,7 @@ class DrawingSurfaceView(
                 val layer = layers.firstOrNull { it.id == action.layerId } ?: return
                 layer.strokes.add(action.stroke)
                 layer.cacheDirty = true
+                if (layer.isSelectionLayer) selectionOutlineDirty = true
             }
             is HistoryEntry.LayerAdded -> {
                 val layer = action.layer
@@ -1179,9 +1182,15 @@ class DrawingSurfaceView(
         val tool = activeTool
         val layer = currentLayer()
         if (!layer.locked && !points.isNullOrEmpty() && settings != null && tool != null) {
-            val stroke = InkStroke(points.toList(), settings, tool)
+            val storedSettings = if (layer.isSelectionLayer) {
+                settings.copy(colorArgb = LayerColorPolicy.SELECTION_MASK_WHITE)
+            } else {
+                settings
+            }
+            val stroke = InkStroke(points.toList(), storedSettings, tool)
             layer.strokes.add(stroke)
             layer.cacheDirty = true
+            if (layer.isSelectionLayer) selectionOutlineDirty = true
             undoHistory.add(HistoryEntry.StrokeAdded(layer.id, stroke))
             redoHistory.clear()
             onDocumentChanged?.invoke()
