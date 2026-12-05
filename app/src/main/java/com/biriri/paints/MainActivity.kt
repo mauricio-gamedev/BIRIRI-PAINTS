@@ -1045,7 +1045,7 @@ class MainActivity : Activity() {
                 orientation = LinearLayout.VERTICAL
                 addView(text("PILHA DE CAMADAS", 10f, primaryText, true, true))
                 addView(text(
-                    "${surface.layerInfo().count { !it.isSelectionLayer }}/7 camadas • Seleção fica no topo",
+                    "${surface.layerInfo().count { !it.isSelectionLayer }}/8 camadas • Seleção fica no topo",
                     7.5f, muted, false, false
                 ))
             },
@@ -1053,8 +1053,8 @@ class MainActivity : Activity() {
         )
         header.addView(iconButton("+", "Adicionar camada normal") {
             dialog.dismiss()
-            if (surface.layerInfo().size >= 8) {
-                Toast.makeText(this, "Limite de 8 camadas nesta versão.", Toast.LENGTH_SHORT).show()
+            if (surface.layerInfo().size >= 9) {
+                Toast.makeText(this, "Limite de 8 camadas de arte mais a camada de seleção.", Toast.LENGTH_SHORT).show()
             } else {
                 surface.addLayer()
             }
@@ -1241,7 +1241,7 @@ class MainActivity : Activity() {
         }
         footerAction("Nova") {
             dialog.dismiss()
-            if (surface.layerInfo().size >= 8) {
+            if (surface.layerInfo().size >= 9) {
                 Toast.makeText(this, "Limite de 7 camadas de arte mais a camada de seleção.", Toast.LENGTH_SHORT).show()
             } else surface.addLayer()
             refreshDocumentStatus()
@@ -1258,7 +1258,7 @@ class MainActivity : Activity() {
         } else {
             footerAction("Duplicar") {
                 dialog.dismiss()
-                if (surface.layerInfo().size >= 8) {
+                if (surface.layerInfo().size >= 9) {
                     Toast.makeText(this, "Limite de 7 camadas de arte mais a camada de seleção.", Toast.LENGTH_SHORT).show()
                 } else surface.duplicateCurrentLayer()
                 refreshDocumentStatus()
@@ -1332,8 +1332,8 @@ class MainActivity : Activity() {
                     1 -> showLayerBlendDialog(layer.id)
                     2 -> {
                         surface.selectLayer(layer.id)
-                        if (surface.layerInfo().size >= 8) {
-                            Toast.makeText(this, "Limite de 8 camadas nesta versão.", Toast.LENGTH_SHORT).show()
+                        if (surface.layerInfo().size >= 9) {
+                            Toast.makeText(this, "Limite de 8 camadas de arte mais a camada de seleção.", Toast.LENGTH_SHORT).show()
                         } else {
                             surface.duplicateCurrentLayer()
                         }
