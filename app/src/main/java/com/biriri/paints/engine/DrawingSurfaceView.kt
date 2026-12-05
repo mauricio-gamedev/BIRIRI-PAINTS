@@ -21,7 +21,10 @@ import java.io.DataOutputStream
 import java.io.File
 import java.io.FileInputStream
 import java.io.FileOutputStream
+import kotlin.math.atan2
+import kotlin.math.cos
 import kotlin.math.hypot
+import kotlin.math.sin
 import kotlin.math.max
 import kotlin.math.min
 
@@ -99,7 +102,7 @@ class DrawingSurfaceView(
         }
 
     var onDocumentChanged: (() -> Unit)? = null
-    var onViewportChanged: ((Int) -> Unit)? = null
+    var onViewportChanged: ((Int, Float) -> Unit)? = null
     var onColorPicked: ((Int) -> Unit)? = null
 
     private val layers = mutableListOf(DrawingLayer(1, "Desenho 1"))
@@ -115,9 +118,11 @@ class DrawingSurfaceView(
     private var inViewportGesture = false
 
     private var zoom = 1f
+    private var rotationDegrees = 0f
     private var panX = 0f
     private var panY = 0f
     private var previousGestureDistance = 0f
+    private var previousGestureAngle = 0f
     private var previousFocusX = 0f
     private var previousFocusY = 0f
 
@@ -148,6 +153,8 @@ class DrawingSurfaceView(
         val scale = documentScale()
         val originX = documentOriginX(scale)
         val originY = documentOriginY(scale)
+        val centerX = originX + canvasWidth * scale / 2f
+        val centerY = originY + canvasHeight * scale / 2f
         val paperBounds = RectF(
             originX,
             originY,
@@ -159,6 +166,8 @@ class DrawingSurfaceView(
             color = 0x66000000
             style = Paint.Style.FILL
         }
+        canvas.save()
+        canvas.rotate(rotationDegrees, centerX, centerY)
         canvas.drawRect(
             paperBounds.left + dp(2f),
             paperBounds.top + dp(4f),
@@ -168,7 +177,7 @@ class DrawingSurfaceView(
         )
         canvas.drawRect(paperBounds, paperPaint)
 
-        canvas.save()
+        val documentSave = canvas.save()
         canvas.translate(originX, originY)
         canvas.scale(scale, scale)
 
@@ -183,8 +192,6 @@ class DrawingSurfaceView(
             val settings = if (layer.id == currentLayerId) activeSettings else null
             val tool = if (layer.id == currentLayerId) activeTool else null
             if (points != null && settings != null && tool != null) {
-                // Preview the active stroke inside the current layer's composite.
-                // CLEAR erasing must remove only this layer, never the page or workspace.
                 val saveLayer = canvas.saveLayer(
                     targetBounds.left, targetBounds.top,
                     targetBounds.right, targetBounds.bottom, layerPaint
@@ -197,6 +204,7 @@ class DrawingSurfaceView(
             }
             layerPaint.xfermode = null
         }
+        canvas.restoreToCount(documentSave)
         canvas.restore()
     }
 
@@ -241,6 +249,7 @@ class DrawingSurfaceView(
                 activePointerId = MotionEvent.INVALID_POINTER_ID
                 inViewportGesture = true
                 previousGestureDistance = pointerDistance(event)
+                previousGestureAngle = pointerAngle(event)
                 val focus = pointerFocus(event)
                 previousFocusX = focus.first
                 previousFocusY = focus.second
@@ -284,6 +293,7 @@ class DrawingSurfaceView(
                     previousFocusX = remaining.first
                     previousFocusY = remaining.second
                     previousGestureDistance = pointerDistanceExcluding(event, event.actionIndex)
+                    previousGestureAngle = pointerAngleExcluding(event, event.actionIndex)
                 }
                 parent?.requestDisallowInterceptTouchEvent(false)
                 return true
@@ -753,12 +763,15 @@ class DrawingSurfaceView(
 
     fun zoomPercent(): Int = (zoom * 100f).toInt()
 
+    fun rotationAngle(): Int = rotationDegrees.toInt()
+
     fun resetViewport() {
         zoom = 1f
+        rotationDegrees = 0f
         panX = 0f
         panY = 0f
         invalidate()
-        onViewportChanged?.invoke(zoomPercent())
+        onViewportChanged?.invoke(zoomPercent(), rotationDegrees)
     }
 
     fun saveDocument(file: File) {
@@ -988,14 +1001,25 @@ class DrawingSurfaceView(
     private fun documentOriginY(scale: Float): Float =
         (height - canvasHeight * scale) / 2f + panY
 
-    private fun toDocumentPoint(x: Float, y: Float): Pair<Float, Float>? {
+    private fun viewToDocument(x: Float, y: Float): Pair<Float, Float> {
         val scale = documentScale()
-        val docX = (x - documentOriginX(scale)) / scale
-        val docY = (y - documentOriginY(scale)) / scale
-        if (docX !in 0f..canvasWidth.toFloat() || docY !in 0f..canvasHeight.toFloat()) {
-            return null
-        }
-        return docX to docY
+        val centerX = width / 2f + panX
+        val centerY = height / 2f + panY
+        val radians = Math.toRadians(-rotationDegrees.toDouble())
+        val dx = x - centerX
+        val dy = y - centerY
+        val unrotatedX = dx * cos(radians).toFloat() - dy * sin(radians).toFloat()
+        val unrotatedY = dx * sin(radians).toFloat() + dy * cos(radians).toFloat()
+        return (canvasWidth / 2f + unrotatedX / scale) to
+            (canvasHeight / 2f + unrotatedY / scale)
+    }
+
+    private fun toDocumentPoint(x: Float, y: Float): Pair<Float, Float>? {
+        val point = viewToDocument(x, y)
+        if (point.first !in 0f..canvasWidth.toFloat() ||
+            point.second !in 0f..canvasHeight.toFloat()
+        ) return null
+        return point
     }
 
     private fun appendPoint(x: Float, y: Float, pressure: Float, timeMillis: Long) {
@@ -1197,25 +1221,34 @@ class DrawingSurfaceView(
         if (event.pointerCount < 2) return
         val newDistance = pointerDistance(event)
         val focus = pointerFocus(event)
-        val oldScale = documentScale()
-        val oldOriginX = documentOriginX(oldScale)
-        val oldOriginY = documentOriginY(oldScale)
-        val anchorDocX = (previousFocusX - oldOriginX) / oldScale
-        val anchorDocY = (previousFocusY - oldOriginY) / oldScale
+        val anchor = viewToDocument(previousFocusX, previousFocusY)
 
         if (previousGestureDistance > 0f && newDistance > 0f) {
             val ratio = newDistance / previousGestureDistance
             zoom = (zoom * ratio).coerceIn(0.25f, 6f)
         }
 
+        val angle = pointerAngle(event)
+        val angleDelta = normalizeDegrees(angle - previousGestureAngle)
+        rotationDegrees = normalizeDegrees(rotationDegrees + angleDelta)
+
         val newScale = documentScale()
-        panX = focus.first - anchorDocX * newScale - (width - canvasWidth * newScale) / 2f
-        panY = focus.second - anchorDocY * newScale - (height - canvasHeight * newScale) / 2f
+        val radians = Math.toRadians(rotationDegrees.toDouble())
+        val vectorX = (anchor.first - canvasWidth / 2f) * newScale
+        val vectorY = (anchor.second - canvasHeight / 2f) * newScale
+        val rotatedX = vectorX * cos(radians).toFloat() - vectorY * sin(radians).toFloat()
+        val rotatedY = vectorX * sin(radians).toFloat() + vectorY * cos(radians).toFloat()
+        val viewCenterX = focus.first - rotatedX
+        val viewCenterY = focus.second - rotatedY
+        panX = viewCenterX - width / 2f
+        panY = viewCenterY - height / 2f
+
         previousGestureDistance = newDistance
+        previousGestureAngle = angle
         previousFocusX = focus.first
         previousFocusY = focus.second
         postInvalidateOnAnimation()
-        onViewportChanged?.invoke(zoomPercent())
+        onViewportChanged?.invoke(zoomPercent(), rotationDegrees)
     }
 
     private fun pointerDistance(event: MotionEvent): Float {
@@ -1228,6 +1261,34 @@ class DrawingSurfaceView(
     private fun pointerFocus(event: MotionEvent): Pair<Float, Float> =
         ((event.getX(0) + event.getX(1)) / 2f) to
             ((event.getY(0) + event.getY(1)) / 2f)
+
+    private fun pointerAngle(event: MotionEvent): Float {
+        if (event.pointerCount < 2) return 0f
+        return Math.toDegrees(
+            atan2(
+                (event.getY(1) - event.getY(0)).toDouble(),
+                (event.getX(1) - event.getX(0)).toDouble()
+            )
+        ).toFloat()
+    }
+
+    private fun pointerAngleExcluding(event: MotionEvent, excluded: Int): Float {
+        val indices = (0 until event.pointerCount).filter { it != excluded }
+        if (indices.size < 2) return 0f
+        return Math.toDegrees(
+            atan2(
+                (event.getY(indices[1]) - event.getY(indices[0])).toDouble(),
+                (event.getX(indices[1]) - event.getX(indices[0])).toDouble()
+            )
+        ).toFloat()
+    }
+
+    private fun normalizeDegrees(value: Float): Float {
+        var result = value % 360f
+        if (result > 180f) result -= 360f
+        if (result < -180f) result += 360f
+        return result
+    }
 
     private fun pointerDistanceExcluding(event: MotionEvent, excluded: Int): Float {
         val indices = (0 until event.pointerCount).filter { it != excluded }
