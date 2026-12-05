@@ -120,7 +120,21 @@ BIRIRI adaptation:
 - Add audio only after frame editing and export are reliable.
 - Provide beginner-friendly presets for common animation tasks rather than forcing users to configure every parameter.
 
-## Current implementation status in this branch
+## BIRIRI editor shell expansion (0.4.0)
+
+The 0.3 editor placed its entire tool strip, brush controls, palette, zoom, layer status, save, and export actions in one combined screen. This was too dense and reduced the usable drawing area. The 0.4 shell separates those responsibilities:
+
+- A compact top bar holds project navigation, project name, zoom reset, undo/redo, and the overflow menu.
+- A persistent vertical rail holds only implemented drawing tools: brush, eraser, line, rectangle, ellipse, eyedropper, and fill.
+- The canvas occupies the central workspace and remains the largest element.
+- A bottom action bar opens brush properties, colors, layers, image import, save, and export.
+- Brush properties and the color palette open as separate contextual docks; neither occupies the workspace until requested.
+- The layer manager remains a dedicated panel/dialog with layer operations rather than being mixed into the brush controls.
+- The editor retains BIRIRI's black/deep-purple/violet design and does not reuse ibisPaint's UI artwork or brand assets.
+
+The 0.4 shell changes navigation and control hierarchy only. It does not claim that missing tools such as lasso, transform, smudge, blur, text, or animation have been implemented.
+
+## Current implementation status in 0.4.0
 
 ### Implemented in the current rebuild
 - Native Android Activity and View-based editor; no Compose runtime in the startup path.

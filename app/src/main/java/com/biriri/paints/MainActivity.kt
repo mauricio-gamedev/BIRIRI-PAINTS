@@ -83,6 +83,12 @@ class MainActivity : Activity() {
     private var colorSwatches = mutableListOf<Pair<View, Int>>()
     private var colorSwatchScroller: HorizontalScrollView? = null
     private var pendingExportBitmap: Bitmap? = null
+    private var editorDockContainer: LinearLayout? = null
+    private var editorDockBody: LinearLayout? = null
+    private var editorDockTitle: TextView? = null
+    private var activeEditorDock: String? = null
+    private var activeColorPreview: View? = null
+    private var activeColorHex: TextView? = null
 
     private val projectsDirectory: File
         get() = File(filesDir, "projects")
@@ -114,16 +120,23 @@ class MainActivity : Activity() {
     }
 
     override fun onBackPressed() {
+        if (drawingSurface != null && editorDockContainer?.visibility == View.VISIBLE) {
+            hideEditorDock()
+            return
+        }
         if (drawingSurface != null) {
             saveProject(silent = true)
             drawingSurface = null
+            editorDockContainer = null
+            editorDockBody = null
+            editorDockTitle = null
+            activeEditorDock = null
             setContentView(buildGallery())
             hideSystemBars()
         } else {
             super.onBackPressed()
         }
     }
-
 
     override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
         super.onActivityResult(requestCode, resultCode, data)
@@ -327,26 +340,36 @@ class MainActivity : Activity() {
     }
 
     private fun buildStudio(loadExisting: Boolean = false): View {
+        toolButtons.clear()
+        presetButtons.clear()
+        colorSwatches.clear()
+        colorSwatchScroller = null
+        activeEditorDock = null
+        activeColorPreview = null
+        activeColorHex = null
+
         val root = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             setBackgroundColor(bg)
-            setPadding(dp(9), dp(7), dp(9), dp(8))
+            setPadding(dp(8), dp(6), dp(8), dp(8))
         }
 
-        root.addView(buildHeader(), LinearLayout.LayoutParams(-1, dp(47)))
-        root.addView(buildToolSelector(), LinearLayout.LayoutParams(-1, dp(46)).apply {
-            topMargin = dp(7)
-        })
+        root.addView(buildHeader(), LinearLayout.LayoutParams(-1, dp(45)))
+
+        val workspace = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER
+        }
 
         val canvasFrame = FrameLayout(this).apply {
-            background = rounded(elevatedPanel, dp(12), divider, dp(1))
+            background = rounded(elevatedPanel, dp(11), divider, dp(1))
             setPadding(dp(3), dp(3), dp(3), dp(3))
         }
         val surface = DrawingSurfaceView(this, paper, canvasWidth, canvasHeight).apply {
             brushSettings = currentBrushSettings()
             selectedTool = this@MainActivity.selectedTool
             onDocumentChanged = { refreshDocumentStatus() }
-            onViewportChanged = { zoom -> zoomLabel?.text = "${zoom}%" }
+            onViewportChanged = { value -> zoomLabel?.text = "${value}%" }
             onColorPicked = { color ->
                 selectedColor = color
                 selectedTool = DrawingSurfaceView.Tool.BRUSH
@@ -358,16 +381,48 @@ class MainActivity : Activity() {
         }
         drawingSurface = surface
         canvasFrame.addView(surface, FrameLayout.LayoutParams(-1, -1))
+
         val autoSave = autoSaveFile
         if (loadExisting && autoSave.exists() && surface.loadDocument(autoSave)) {
             Toast.makeText(this, "Último projeto restaurado.", Toast.LENGTH_SHORT).show()
         }
-        root.addView(canvasFrame, LinearLayout.LayoutParams(-1, 0, 1f).apply {
+
+        workspace.addView(buildToolSelector(), LinearLayout.LayoutParams(dp(57), -1))
+        workspace.addView(canvasFrame, LinearLayout.LayoutParams(0, -1, 1f).apply {
+            leftMargin = dp(7)
+        })
+        root.addView(workspace, LinearLayout.LayoutParams(-1, 0, 1f).apply {
             topMargin = dp(7)
             bottomMargin = dp(7)
         })
 
-        root.addView(buildBrushDock(), LinearLayout.LayoutParams(-1, -2))
+        val dock = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            background = rounded(panel, dp(13), divider, dp(1))
+            setPadding(dp(10), dp(6), dp(10), dp(9))
+            visibility = View.GONE
+        }
+        val dockHeader = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+        }
+        val dockTitle = text("PROPRIEDADES", 9f, muted, true, true)
+        dockHeader.addView(dockTitle, LinearLayout.LayoutParams(0, dp(31), 1f))
+        dockHeader.addView(iconButton("×", "Fechar painel") { hideEditorDock() },
+            LinearLayout.LayoutParams(dp(31), dp(31)))
+        dock.addView(dockHeader)
+        val dockBody = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+        }
+        dock.addView(dockBody, LinearLayout.LayoutParams(-1, -2))
+        editorDockContainer = dock
+        editorDockBody = dockBody
+        editorDockTitle = dockTitle
+        root.addView(dock, LinearLayout.LayoutParams(-1, -2).apply {
+            bottomMargin = dp(6)
+        })
+
+        root.addView(buildBottomActionBar(), LinearLayout.LayoutParams(-1, dp(53)))
         refreshToolButtons()
         refreshPresetButtons()
         refreshDocumentStatus()
@@ -382,9 +437,13 @@ class MainActivity : Activity() {
         row.addView(iconButton("‹", "Voltar para projetos") {
             saveProject(silent = true)
             drawingSurface = null
+            editorDockContainer = null
+            editorDockBody = null
+            editorDockTitle = null
+            activeEditorDock = null
             setContentView(buildGallery())
             hideSystemBars()
-        }, LinearLayout.LayoutParams(dp(38), dp(39)))
+        }, LinearLayout.LayoutParams(dp(34), dp(37)))
 
         val titleColumn = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
@@ -392,92 +451,104 @@ class MainActivity : Activity() {
             setPadding(dp(6), 0, 0, 0)
             setOnClickListener { editProjectName() }
         }
-        titleColumn.addView(text("BIRIRI PAINTS", 11f, primaryText, true, true))
-        projectTitleView = text(projectName, 9f, muted, false, false).also {
+        titleColumn.addView(text("BIRIRI PAINTS", 10f, primaryText, true, true))
+        projectTitleView = text(projectName, 8f, muted, false, false).also {
             it.id = TITLE_VIEW_ID
             it.contentDescription = "Nome do projeto. Toque para editar."
         }
         titleColumn.addView(projectTitleView)
-        row.addView(titleColumn, LinearLayout.LayoutParams(0, dp(42), 1f))
+        row.addView(titleColumn, LinearLayout.LayoutParams(0, dp(40), 1f))
 
-        row.addView(iconButton("↶", "Desfazer") { drawingSurface?.undo() })
-        row.addView(iconButton("↷", "Refazer") { drawingSurface?.redo() })
-        row.addView(iconButton("▤", "Camadas") { showLayersDialog() })
-        row.addView(iconButton("⋯", "Mais opções") { showEditorMenu(it) })
+        zoomLabel = iconButton("100%", "Redefinir zoom") {
+            drawingSurface?.resetViewport()
+        }
+        row.addView(zoomLabel, LinearLayout.LayoutParams(dp(46), dp(35)))
+        row.addView(iconButton("↶", "Desfazer") { drawingSurface?.undo() },
+            LinearLayout.LayoutParams(dp(34), dp(35)))
+        row.addView(iconButton("↷", "Refazer") { drawingSurface?.redo() },
+            LinearLayout.LayoutParams(dp(34), dp(35)))
+        row.addView(iconButton("⋯", "Mais opções") { showEditorMenu(it) },
+            LinearLayout.LayoutParams(dp(34), dp(35)))
         return row
     }
 
     private fun buildToolSelector(): View {
-        val scroll = HorizontalScrollView(this).apply {
-            isHorizontalScrollBarEnabled = false
+        val scroll = android.widget.ScrollView(this).apply {
+            isVerticalScrollBarEnabled = false
             clipToPadding = false
+            isFillViewport = false
+            background = rounded(panel, dp(11), divider, dp(1))
         }
-        val row = LinearLayout(this).apply {
-            orientation = LinearLayout.HORIZONTAL
-            gravity = Gravity.CENTER_VERTICAL
+        val rail = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            gravity = Gravity.TOP or Gravity.CENTER_HORIZONTAL
+            setPadding(dp(3), dp(5), dp(3), dp(5))
         }
-        addTool(row, DrawingSurfaceView.Tool.BRUSH, "✎", "Pincel")
-        addTool(row, DrawingSurfaceView.Tool.ERASER, "⌫", "Borracha")
-        addTool(row, DrawingSurfaceView.Tool.LINE, "／", "Linha")
-        addTool(row, DrawingSurfaceView.Tool.RECTANGLE, "□", "Quadro")
-        addTool(row, DrawingSurfaceView.Tool.ELLIPSE, "○", "Elipse")
-        addTool(row, DrawingSurfaceView.Tool.EYEDROPPER, "◉", "Conta-gotas")
-        addTool(row, DrawingSurfaceView.Tool.FILL, "▨", "Preencher")
-        scroll.addView(row)
+        addTool(rail, DrawingSurfaceView.Tool.BRUSH, "✎", "Pincel")
+        addTool(rail, DrawingSurfaceView.Tool.ERASER, "⌫", "Borracha")
+        addTool(rail, DrawingSurfaceView.Tool.LINE, "／", "Linha")
+        addTool(rail, DrawingSurfaceView.Tool.RECTANGLE, "□", "Retângulo")
+        addTool(rail, DrawingSurfaceView.Tool.ELLIPSE, "○", "Elipse")
+        addTool(rail, DrawingSurfaceView.Tool.EYEDROPPER, "◉", "Conta-gotas")
+        addTool(rail, DrawingSurfaceView.Tool.FILL, "▨", "Preencher")
+        scroll.addView(rail, ViewGroup.LayoutParams(-1, -2))
         return scroll
     }
 
     private fun addTool(
-        row: LinearLayout,
+        rail: LinearLayout,
         tool: DrawingSurfaceView.Tool,
         glyph: String,
         name: String
     ) {
-        val chip = LinearLayout(this).apply {
-            orientation = LinearLayout.HORIZONTAL
+        val tile = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
             gravity = Gravity.CENTER
             background = rounded(
                 if (selectedTool == tool) selectedPanel else panel,
-                dp(10),
-                if (selectedTool == tool) accent else divider,
-                dp(1)
+                dp(9),
+                if (selectedTool == tool) accent else Color.TRANSPARENT,
+                if (selectedTool == tool) dp(1) else 0
             )
-            setPadding(dp(11), 0, dp(11), 0)
             contentDescription = name
+            isClickable = true
+            isFocusable = true
             setOnClickListener {
                 selectedTool = tool
                 drawingSurface?.selectedTool = tool
                 refreshToolButtons()
             }
         }
-        val icon = text(glyph, 17f, if (selectedTool == tool) accentBright else primaryText, true, false)
-        chip.addView(icon)
-        chip.addView(text(name, 10f, if (selectedTool == tool) accentBright else primaryText, true, false).apply {
-            setPadding(dp(6), 0, 0, 0)
+        val icon = text(glyph, 18f, if (selectedTool == tool) accentBright else primaryText, true, false).apply {
+            gravity = Gravity.CENTER
+        }
+        tile.addView(icon, LinearLayout.LayoutParams(-1, dp(29)))
+        tile.addView(text(name, 6.5f, if (selectedTool == tool) accentBright else muted, true, false).apply {
+            gravity = Gravity.CENTER
+            maxLines = 1
+        }, LinearLayout.LayoutParams(-1, dp(15)))
+        rail.addView(tile, LinearLayout.LayoutParams(-1, dp(49)).apply {
+            bottomMargin = dp(4)
         })
-        row.addView(chip, LinearLayout.LayoutParams(-2, dp(37)).apply {
-            rightMargin = dp(6)
-        })
-        toolButtons[tool] = chip.getChildAt(0) as TextView
+        toolButtons[tool] = icon
     }
 
     private fun buildBrushDock(): View {
         val dock = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            background = rounded(panel, dp(14), divider, dp(1))
-            setPadding(dp(11), dp(8), dp(11), dp(8))
+            setPadding(dp(1), dp(1), dp(1), dp(1))
         }
 
         val presets = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
         }
-        presets.addView(text("PINCEL", 9f, muted, true, true))
+        presets.addView(text("PREDEFINIÇÕES", 8f, muted, true, true))
         presets.addView(Space(this), LinearLayout.LayoutParams(0, 1, 1f))
         addPreset(presets, BrushKind.PEN, "Caneta")
         addPreset(presets, BrushKind.PENCIL, "Lápis")
         addPreset(presets, BrushKind.MARKER, "Marcador")
-        dock.addView(presets, LinearLayout.LayoutParams(-1, dp(32)))
+        dock.addView(presets, LinearLayout.LayoutParams(-1, dp(31)))
 
         val sizeRow = buildSliderRow("TAMANHO", brushSize.toInt().toString(), 1, 120, brushSize.toInt()) { value ->
             brushSize = value.toFloat()
@@ -485,15 +556,15 @@ class MainActivity : Activity() {
             applyBrushSettings()
         }
         sizeValue = sizeRow.second
-        dock.addView(sizeRow.first, LinearLayout.LayoutParams(-1, dp(43)))
+        dock.addView(sizeRow.first, LinearLayout.LayoutParams(-1, dp(39)))
 
-        val opacityRow = buildSliderRow("OPACIDADE", "100%", 5, 100, 100) { value ->
+        val opacityRow = buildSliderRow("OPACIDADE", "100%", 5, 100, (brushOpacity * 100).toInt()) { value ->
             brushOpacity = value / 100f
             opacityValue?.text = "${(brushOpacity * 100).toInt()}%"
             applyBrushSettings()
         }
         opacityValue = opacityRow.second
-        dock.addView(opacityRow.first, LinearLayout.LayoutParams(-1, dp(43)))
+        dock.addView(opacityRow.first, LinearLayout.LayoutParams(-1, dp(39)))
 
         val stabilizerRow = buildSliderRow("ESTABILIZADOR", stabilizer.toInt().toString(), 0, 100, stabilizer.toInt()) { value ->
             stabilizer = value.toFloat()
@@ -501,52 +572,139 @@ class MainActivity : Activity() {
             applyBrushSettings()
         }
         stabilizerValue = stabilizerRow.second
-        dock.addView(stabilizerRow.first, LinearLayout.LayoutParams(-1, dp(43)))
+        dock.addView(stabilizerRow.first, LinearLayout.LayoutParams(-1, dp(39)))
 
-        val colors = LinearLayout(this).apply {
+        val pressureRow = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
         }
-        colors.addView(text("COR", 9f, muted, true, true))
-        val colorScroller = HorizontalScrollView(this).apply {
+        pressureRow.addView(text("PRESSÃO DA CANETA", 8f, muted, true, true),
+            LinearLayout.LayoutParams(0, dp(30), 1f))
+        pressureRow.addView(iconButton(if (pressureEnabled) "ATIVA" else "DESATIVADA", "Alternar pressão") {
+            pressureEnabled = !pressureEnabled
+            (it as TextView).text = if (pressureEnabled) "ATIVA" else "DESATIVADA"
+            applyBrushSettings()
+        }, LinearLayout.LayoutParams(dp(76), dp(29)))
+        dock.addView(pressureRow, LinearLayout.LayoutParams(-1, dp(31)))
+        return dock
+    }
+
+    private fun buildColorDock(): View {
+        val content = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(1), dp(2), dp(1), dp(1))
+        }
+        val row = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+        }
+        row.addView(text("PALETA", 8f, muted, true, true))
+        val scroller = HorizontalScrollView(this).apply {
             isHorizontalScrollBarEnabled = false
+            clipToPadding = false
             colorSwatchScroller = this
             addView(buildColorSwatches())
         }
-        colors.addView(colorScroller, LinearLayout.LayoutParams(0, dp(35), 1f).apply {
-            leftMargin = dp(9)
+        row.addView(scroller, LinearLayout.LayoutParams(0, dp(34), 1f).apply {
+            leftMargin = dp(8)
         })
-        colors.addView(iconButton("+", "Escolher outra cor") { showCustomColorDialog() },
+        row.addView(iconButton("+", "Adicionar cor personalizada") { showCustomColorDialog() },
             LinearLayout.LayoutParams(dp(34), dp(34)))
-        dock.addView(colors, LinearLayout.LayoutParams(-1, dp(35)))
+        content.addView(row, LinearLayout.LayoutParams(-1, dp(37)))
 
-        val footer = LinearLayout(this).apply {
+        val current = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
+            setPadding(0, dp(5), 0, 0)
         }
-        footer.addView(text("ZOOM", 8f, muted, true, true))
-        zoomLabel = text("100%", 9f, primaryText, true, false).also {
-            it.setPadding(dp(5), 0, dp(8), 0)
+        val swatch = View(this).apply {
+            background = rounded(selectedColor, dp(7), divider, dp(1))
         }
-        footer.addView(zoomLabel)
-        footer.addView(iconButton(if (pressureEnabled) "P ON" else "P OFF", "Alternar pressão da caneta") {
-            pressureEnabled = !pressureEnabled
-            (it as TextView).text = if (pressureEnabled) "P ON" else "P OFF"
-            applyBrushSettings()
-        }, LinearLayout.LayoutParams(dp(58), dp(30)))
-        footer.addView(iconButton("1:1", "Centralizar tela") { drawingSurface?.resetViewport() },
-            LinearLayout.LayoutParams(dp(43), dp(30)).apply { leftMargin = dp(4) })
-        footer.addView(Space(this), LinearLayout.LayoutParams(0, 1, 1f))
-        layerSummary = text("1 camada", 8f, muted, false, false)
-        footer.addView(layerSummary)
-        footer.addView(iconButton("Salvar", "Salvar projeto") { saveProject(silent = false) },
-            LinearLayout.LayoutParams(dp(63), dp(31)).apply { leftMargin = dp(5) })
-        footer.addView(iconButton("PNG", "Exportar PNG") { beginPngExport() },
-            LinearLayout.LayoutParams(dp(51), dp(31)).apply { leftMargin = dp(5) })
-        dock.addView(footer, LinearLayout.LayoutParams(-1, dp(34)).apply {
-            topMargin = dp(4)
-        })
-        return dock
+        activeColorPreview = swatch
+        current.addView(swatch, LinearLayout.LayoutParams(dp(28), dp(25)))
+        current.addView(text("COR ATIVA", 7f, muted, true, true),
+            LinearLayout.LayoutParams(dp(68), -2).apply { leftMargin = dp(8) })
+        val hexValue = text(String.format("#%08X", selectedColor), 9f, primaryText, true, true)
+        activeColorHex = hexValue
+        current.addView(hexValue, LinearLayout.LayoutParams(0, -2, 1f).apply { leftMargin = dp(5) })
+        current.addView(iconButton("HSB", "Abrir seletor avançado de cor") {
+            showCustomColorDialog()
+        }, LinearLayout.LayoutParams(dp(48), dp(29)))
+        content.addView(current, LinearLayout.LayoutParams(-1, dp(34)))
+        return content
+    }
+
+    private fun toggleEditorDock(section: String) {
+        val container = editorDockContainer ?: return
+        val body = editorDockBody ?: return
+        if (activeEditorDock == section && container.visibility == View.VISIBLE) {
+            hideEditorDock()
+            return
+        }
+        body.removeAllViews()
+        colorSwatchScroller = null
+        activeColorPreview = null
+        activeColorHex = null
+        val content = when (section) {
+            "COLOR" -> {
+                editorDockTitle?.text = "CORES E PALETA"
+                buildColorDock()
+            }
+            else -> {
+                editorDockTitle?.text = "PROPRIEDADES DO PINCEL"
+                buildBrushDock()
+            }
+        }
+        body.addView(content, LinearLayout.LayoutParams(-1, -2))
+        container.visibility = View.VISIBLE
+        activeEditorDock = section
+        refreshPresetButtons()
+        refreshColorSwatches()
+    }
+
+    private fun hideEditorDock() {
+        editorDockContainer?.visibility = View.GONE
+        activeEditorDock = null
+    }
+
+    private fun buildBottomActionBar(): View {
+        val bar = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER
+            background = rounded(panel, dp(12), divider, dp(1))
+            setPadding(dp(3), dp(3), dp(3), dp(3))
+        }
+        bar.addView(bottomAction("☷", "Pincel") { toggleEditorDock("BRUSH") },
+            LinearLayout.LayoutParams(0, -1, 1f))
+        bar.addView(bottomAction("◉", "Cores") { toggleEditorDock("COLOR") },
+            LinearLayout.LayoutParams(0, -1, 1f))
+        bar.addView(bottomAction("▤", "Camadas") { showLayersDialog() },
+            LinearLayout.LayoutParams(0, -1, 1f))
+        bar.addView(bottomAction("▧", "Importar") { startImageImport() },
+            LinearLayout.LayoutParams(0, -1, 1f))
+        bar.addView(bottomAction("↓", "Salvar") { saveProject(silent = false) },
+            LinearLayout.LayoutParams(0, -1, 1f))
+        bar.addView(bottomAction("⇧", "Exportar") { beginPngExport() },
+            LinearLayout.LayoutParams(0, -1, 1f))
+        return bar
+    }
+
+    private fun bottomAction(glyph: String, label: String, action: () -> Unit): View {
+        return LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            gravity = Gravity.CENTER
+            background = rounded(elevatedPanel, dp(8))
+            isClickable = true
+            isFocusable = true
+            contentDescription = label
+            setOnClickListener { action() }
+            addView(text(glyph, 16f, accentBright, true, false).apply {
+                gravity = Gravity.CENTER
+            }, LinearLayout.LayoutParams(-1, dp(25)))
+            addView(text(label, 7f, primaryText, true, false).apply {
+                gravity = Gravity.CENTER
+            }, LinearLayout.LayoutParams(-1, dp(14)))
+        }
     }
 
     private fun addPreset(row: LinearLayout, kind: BrushKind, name: String) {
@@ -718,6 +876,8 @@ class MainActivity : Activity() {
                 view.background = swatchBackground(color, color == selectedColor)
             }
         }
+        activeColorPreview?.background = rounded(selectedColor, dp(7), divider, dp(1))
+        activeColorHex?.text = String.format("#%08X", selectedColor)
     }
 
     private fun currentBrushSettings() = BrushSettings(
@@ -743,6 +903,7 @@ class MainActivity : Activity() {
 
     private fun showLayersDialog() {
         val surface = drawingSurface ?: return
+        hideEditorDock()
         lateinit var dialog: AlertDialog
         val content = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
