@@ -22,6 +22,7 @@ import android.view.ViewGroup
 import android.widget.EditText
 import android.widget.FrameLayout
 import android.widget.HorizontalScrollView
+import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.PopupMenu
 import android.widget.RadioButton
@@ -267,13 +268,32 @@ class MainActivity : Activity() {
                     setPadding(dp(12), dp(8), dp(8), dp(8))
                     setOnClickListener { openProject(file) }
                 }
-                val preview = FrameLayout(this).apply {
-                    background = rounded(elevatedPanel, dp(8), divider, dp(1))
-                    addView(text("▧", 21f, accentBright, true, false).apply {
-                        gravity = Gravity.CENTER
-                    }, FrameLayout.LayoutParams(-1, -1))
+                val previewFile = projectThumbnailFile(file.nameWithoutExtension)
+                val previewBitmap = if (previewFile.exists()) {
+                    BitmapFactory.decodeFile(previewFile.absolutePath)
+                } else {
+                    null
                 }
-                item.addView(preview, LinearLayout.LayoutParams(dp(48), dp(58)))
+                val preview = ImageView(this).apply {
+                    background = rounded(elevatedPanel, dp(8), divider, dp(1))
+                    clipToOutline = true
+                    scaleType = ImageView.ScaleType.CENTER_CROP
+                    contentDescription = "Prévia do projeto $name"
+                    if (previewBitmap != null) {
+                        setImageBitmap(previewBitmap)
+                    } else {
+                        setImageDrawable(null)
+                    }
+                }
+                item.addView(FrameLayout(this).apply {
+                    background = rounded(elevatedPanel, dp(8), divider, dp(1))
+                    addView(preview, FrameLayout.LayoutParams(-1, -1))
+                    if (previewBitmap == null) {
+                        addView(text("BP", 13f, accentBright, true, true).apply {
+                            gravity = Gravity.CENTER
+                        }, FrameLayout.LayoutParams(-1, -1))
+                    }
+                }, LinearLayout.LayoutParams(dp(48), dp(58)))
                 val details = LinearLayout(this).apply {
                     orientation = LinearLayout.VERTICAL
                     setPadding(dp(11), 0, 0, 0)
@@ -1107,7 +1127,14 @@ class MainActivity : Activity() {
                             val newName = uniqueProjectName(edit.text.toString().trim().ifBlank {
                                 file.nameWithoutExtension
                             }, file)
-                            file.renameTo(File(projectsDirectory, safeProjectFileName(newName) + ".bpaint"))
+                            val renamedFile = File(projectsDirectory, safeProjectFileName(newName) + ".bpaint")
+                            val renamed = file.renameTo(renamedFile)
+                            if (renamed) {
+                                val oldThumbnail = projectThumbnailFile(file.nameWithoutExtension)
+                                if (oldThumbnail.exists()) {
+                                    oldThumbnail.renameTo(projectThumbnailFile(renamedFile.nameWithoutExtension))
+                                }
+                            }
                             setContentView(buildGallery())
                         }
                         .show()
@@ -1118,6 +1145,7 @@ class MainActivity : Activity() {
                     .setNegativeButton("Cancelar", null)
                     .setPositiveButton("Excluir") { _, _ ->
                         file.delete()
+                        projectThumbnailFile(file.nameWithoutExtension).delete()
                         setContentView(buildGallery())
                     }
                     .show()
@@ -1217,10 +1245,43 @@ class MainActivity : Activity() {
 
     private fun saveProject(silent: Boolean) {
         try {
-            drawingSurface?.saveDocument(autoSaveFile)
+            drawingSurface?.let { surface ->
+                surface.saveDocument(autoSaveFile)
+                updateProjectThumbnail(surface)
+            }
             if (!silent) Toast.makeText(this, "Projeto salvo neste aparelho.", Toast.LENGTH_SHORT).show()
         } catch (error: Exception) {
             Toast.makeText(this, "Não foi possível salvar: ${error.localizedMessage}", Toast.LENGTH_LONG).show()
+        }
+    }
+
+    private fun projectThumbnailFile(baseName: String): File =
+        File(projectsDirectory, "$baseName.preview.png")
+
+    private fun updateProjectThumbnail(surface: DrawingSurfaceView) {
+        var fullSize: Bitmap? = null
+        var thumbnail: Bitmap? = null
+        try {
+            fullSize = surface.exportBitmap()
+            thumbnail = Bitmap.createBitmap(120, 160, Bitmap.Config.ARGB_8888)
+            val canvas = android.graphics.Canvas(thumbnail)
+            canvas.drawColor(paper)
+            val scale = minOf(120f / fullSize.width, 160f / fullSize.height)
+            val width = fullSize.width * scale
+            val height = fullSize.height * scale
+            val left = (120f - width) / 2f
+            val top = (160f - height) / 2f
+            val paint = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG or android.graphics.Paint.FILTER_BITMAP_FLAG)
+            canvas.drawBitmap(fullSize, null, android.graphics.RectF(left, top, left + width, top + height), paint)
+            projectsDirectory.mkdirs()
+            java.io.FileOutputStream(projectThumbnailFile(autoSaveFile.nameWithoutExtension)).use { output ->
+                thumbnail.compress(Bitmap.CompressFormat.PNG, 100, output)
+            }
+        } catch (_: Exception) {
+            // Thumbnail failure must never block the project save.
+        } finally {
+            thumbnail?.recycle()
+            fullSize?.recycle()
         }
     }
 
