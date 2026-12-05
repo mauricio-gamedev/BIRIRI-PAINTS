@@ -2177,12 +2177,13 @@ class MainActivity : Activity() {
                     )
                     put(MediaStore.MediaColumns.IS_PENDING, 1)
                 }
-                destination = contentResolver.insert(
+                val targetUri = contentResolver.insert(
                     MediaStore.Images.Media.EXTERNAL_CONTENT_URI,
                     values
                 ) ?: throw IOException("O Android não criou o destino do arquivo.")
+                destination = targetUri
 
-                val output = contentResolver.openOutputStream(destination, "w")
+                val output = contentResolver.openOutputStream(targetUri, "w")
                     ?: throw IOException("O Android não abriu o arquivo para gravação.")
                 output.use { stream ->
                     val encoded = bitmap.compress(Bitmap.CompressFormat.PNG, 100, stream)
@@ -2193,7 +2194,7 @@ class MainActivity : Activity() {
                 val publish = ContentValues().apply {
                     put(MediaStore.MediaColumns.IS_PENDING, 0)
                 }
-                contentResolver.update(destination, publish, null, null)
+                contentResolver.update(targetUri, publish, null, null)
                 Toast.makeText(
                     this,
                     "Imagem exportada para Pictures/BIRIRI PAINTS.",
