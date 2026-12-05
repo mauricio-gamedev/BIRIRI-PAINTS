@@ -1039,6 +1039,9 @@ class MainActivity : Activity() {
             refreshDocumentStatus()
             showLayersDialog()
         }, LinearLayout.LayoutParams(dp(38), dp(36)))
+        header.addView(iconButton("×", "Fechar camadas") {
+            dialog.dismiss()
+        }, LinearLayout.LayoutParams(dp(34), dp(36)))
         content.addView(header)
 
         val scroll = android.widget.ScrollView(this).apply {
@@ -1155,7 +1158,7 @@ class MainActivity : Activity() {
             })
         }
         scroll.addView(stack)
-        content.addView(scroll, LinearLayout.LayoutParams(-1, dp(214)))
+        content.addView(scroll, LinearLayout.LayoutParams(-1, dp(166)))
 
         val current = surface.layerInfo().firstOrNull { it.isCurrent }
         content.addView(text("OPACIDADE DA CAMADA ATIVA", 8f, muted, true, true).apply {
@@ -1226,7 +1229,6 @@ class MainActivity : Activity() {
         dialog = AlertDialog.Builder(this)
             .setTitle("Camadas")
             .setView(content)
-            .setPositiveButton("Concluir", null)
             .create()
         dialog.setOnDismissListener {
             thumbnails.forEach { (view, bitmap) ->
