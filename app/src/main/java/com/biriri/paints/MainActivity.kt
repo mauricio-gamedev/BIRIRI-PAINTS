@@ -14,6 +14,7 @@ import android.os.Build
 import android.os.Bundle
 import android.view.Gravity
 import android.view.MenuItem
+import android.view.MotionEvent
 import android.view.View
 import android.view.WindowInsets
 import android.view.WindowInsetsController
@@ -34,6 +35,8 @@ import android.widget.Toast
 import com.biriri.paints.engine.BrushKind
 import com.biriri.paints.engine.BrushSettings
 import com.biriri.paints.engine.DrawingSurfaceView
+import com.biriri.paints.engine.LineArtLevels
+import com.biriri.paints.engine.LineArtExtractor
 import java.io.File
 import java.io.OutputStream
 
@@ -69,6 +72,7 @@ class MainActivity : Activity() {
     private var brushOpacity = 1f
     private var pressureEnabled = false
     private var stabilizer = 18f
+    private var fastStrokeCorrection = 18f
     private var brushKind = BrushKind.PEN
     private var selectedTool = DrawingSurfaceView.Tool.BRUSH
 
@@ -78,6 +82,7 @@ class MainActivity : Activity() {
     private var sizeValue: TextView? = null
     private var opacityValue: TextView? = null
     private var stabilizerValue: TextView? = null
+    private var fastCorrectionValue: TextView? = null
     private var presetButtons = mutableMapOf<BrushKind, TextView>()
     private var toolButtons = mutableMapOf<DrawingSurfaceView.Tool, TextView>()
     private var colorSwatches = mutableListOf<Pair<View, Int>>()
@@ -146,7 +151,9 @@ class MainActivity : Activity() {
             }
             return
         }
-        if (requestCode == REQUEST_EXPORT && resultCode == Activity.RESULT_OK) {
+        if ((requestCode == REQUEST_EXPORT || requestCode == REQUEST_LAYER_EXPORT) &&
+            resultCode == Activity.RESULT_OK
+        ) {
             val uri = data?.data ?: return
             val bitmap = pendingExportBitmap ?: return
             try {
@@ -546,8 +553,11 @@ class MainActivity : Activity() {
         presets.addView(text("PREDEFINIÇÕES", 8f, muted, true, true))
         presets.addView(Space(this), LinearLayout.LayoutParams(0, 1, 1f))
         addPreset(presets, BrushKind.PEN, "Caneta")
+        addPreset(presets, BrushKind.DIP_PEN_SOFT, "Dip Soft")
         addPreset(presets, BrushKind.PENCIL, "Lápis")
+        addPreset(presets, BrushKind.FELT_TIP, "Feltro")
         addPreset(presets, BrushKind.MARKER, "Marcador")
+        addPreset(presets, BrushKind.AIRBRUSH, "Aerógrafo")
         dock.addView(presets, LinearLayout.LayoutParams(-1, dp(31)))
 
         val sizeRow = buildSliderRow("TAMANHO", brushSize.toInt().toString(), 1, 120, brushSize.toInt()) { value ->
@@ -573,6 +583,20 @@ class MainActivity : Activity() {
         }
         stabilizerValue = stabilizerRow.second
         dock.addView(stabilizerRow.first, LinearLayout.LayoutParams(-1, dp(39)))
+
+        val correctionRow = buildSliderRow(
+            "CORREÇÃO EM MOVIMENTOS RÁPIDOS",
+            fastStrokeCorrection.toInt().toString(),
+            0,
+            100,
+            fastStrokeCorrection.toInt()
+        ) { value ->
+            fastStrokeCorrection = value.toFloat()
+            fastCorrectionValue?.text = value.toString()
+            applyBrushSettings()
+        }
+        fastCorrectionValue = correctionRow.second
+        dock.addView(correctionRow.first, LinearLayout.LayoutParams(-1, dp(39)))
 
         val pressureRow = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
@@ -886,7 +910,8 @@ class MainActivity : Activity() {
         opacity = brushOpacity,
         pressureEnabled = pressureEnabled,
         stabilizer = stabilizer,
-        kind = brushKind
+        kind = brushKind,
+        fastStrokeCorrection = fastStrokeCorrection
     )
 
     private fun applyBrushSettings() {
@@ -904,21 +929,33 @@ class MainActivity : Activity() {
     private fun showLayersDialog() {
         val surface = drawingSurface ?: return
         hideEditorDock()
+
         lateinit var dialog: AlertDialog
+        val thumbnails = mutableListOf<Pair<ImageView, Bitmap>>()
         val content = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            setPadding(dp(16), dp(10), dp(16), dp(6))
+            setPadding(dp(14), dp(10), dp(14), dp(8))
             background = GradientDrawable().apply {
                 setColor(panel)
                 cornerRadius = dp(16).toFloat()
             }
         }
+
         val header = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
         }
-        header.addView(text("ORGANIZAÇÃO DO DESENHO", 9f, muted, true, true),
-            LinearLayout.LayoutParams(0, dp(35), 1f))
+        header.addView(
+            LinearLayout(this).apply {
+                orientation = LinearLayout.VERTICAL
+                addView(text("PILHA DE CAMADAS", 10f, primaryText, true, true))
+                addView(text(
+                    "${surface.layerInfo().size}/8 • toque para selecionar • arraste para ordenar",
+                    7.5f, muted, false, false
+                ))
+            },
+            LinearLayout.LayoutParams(0, dp(39), 1f)
+        )
         header.addView(iconButton("+", "Adicionar camada") {
             dialog.dismiss()
             if (surface.layerInfo().size >= 8) {
@@ -928,23 +965,50 @@ class MainActivity : Activity() {
             }
             refreshDocumentStatus()
             showLayersDialog()
-        }, LinearLayout.LayoutParams(dp(35), dp(35)))
+        }, LinearLayout.LayoutParams(dp(38), dp(36)))
         content.addView(header)
 
-        surface.layerInfo().forEach { layer ->
+        val scroll = android.widget.ScrollView(this).apply {
+            isVerticalScrollBarEnabled = false
+            overScrollMode = View.OVER_SCROLL_IF_CONTENT_SCROLLS
+        }
+        val stack = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(0, dp(4), 0, dp(4))
+        }
+        surface.layerInfo().forEachIndexed { index, layer ->
             val row = LinearLayout(this).apply {
                 orientation = LinearLayout.HORIZONTAL
                 gravity = Gravity.CENTER_VERTICAL
                 background = rounded(
                     if (layer.isCurrent) selectedPanel else elevatedPanel,
-                    dp(9),
+                    dp(10),
                     if (layer.isCurrent) accent else divider,
-                    dp(1)
+                    if (layer.isCurrent) dp(1) else 1
                 )
-                setPadding(dp(6), dp(3), dp(4), dp(3))
+                setPadding(dp(5), dp(5), dp(4), dp(5))
+            }
+
+            val thumbnail = ImageView(this).apply {
+                background = rounded(0xFF30283A.toInt(), dp(7), divider, dp(1))
+                scaleType = ImageView.ScaleType.FIT_CENTER
+                contentDescription = "Prévia da camada ${layer.name}"
+            }
+            val bitmap = surface.layerThumbnail(layer.id, dp(44))
+            if (bitmap != null) {
+                thumbnail.setImageBitmap(bitmap)
+                thumbnails.add(thumbnail to bitmap)
+            }
+            row.addView(thumbnail, LinearLayout.LayoutParams(dp(44), dp(48)))
+
+            val details = LinearLayout(this).apply {
+                orientation = LinearLayout.VERTICAL
+                gravity = Gravity.CENTER_VERTICAL
+                setPadding(dp(7), 0, dp(3), 0)
                 setOnClickListener {
                     dialog.dismiss()
                     surface.selectLayer(layer.id)
+                    refreshDocumentStatus()
                     showLayersDialog()
                 }
                 setOnLongClickListener {
@@ -952,31 +1016,24 @@ class MainActivity : Activity() {
                     renameLayer(layer.id, layer.name)
                     true
                 }
+                addView(text(
+                    layer.name,
+                    9f,
+                    if (layer.isCurrent) accentBright else primaryText,
+                    layer.isCurrent,
+                    false
+                ).apply { maxLines = 1 })
+                val type = if (layer.isImageLayer) "IMAGEM" else "TRAÇOS"
+                addView(text(
+                    "$type  •  ${(layer.opacity * 100).toInt()}%  •  ${blendShortLabel(layer.blendMode)}",
+                    7f, muted, false, false
+                ))
             }
-            row.addView(text(if (layer.visible) "◉" else "○", 15f, accentBright, true, false).apply {
-                gravity = Gravity.CENTER
-                setOnClickListener {
-                    dialog.dismiss()
-                    surface.toggleLayerVisibility(layer.id)
-                    showLayersDialog()
-                }
-            }, LinearLayout.LayoutParams(dp(30), dp(35)))
-            row.addView(text(layer.name, 9f, primaryText, layer.isCurrent, false),
-                LinearLayout.LayoutParams(0, dp(35), 1f))
-            row.addView(dialogAction(blendShortLabel(layer.blendMode)) {
+            row.addView(details, LinearLayout.LayoutParams(0, dp(48), 1f))
+
+            row.addView(dialogAction(if (layer.visible) "◉" else "○") {
                 dialog.dismiss()
-                showLayerBlendDialog(layer.id)
-            }, LinearLayout.LayoutParams(dp(52), dp(32)).apply {
-                leftMargin = dp(3)
-            })
-            row.addView(dialogAction("↑") {
-                dialog.dismiss()
-                surface.moveLayer(layer.id, 1)
-                showLayersDialog()
-            })
-            row.addView(dialogAction("↓") {
-                dialog.dismiss()
-                surface.moveLayer(layer.id, -1)
+                surface.toggleLayerVisibility(layer.id)
                 showLayersDialog()
             })
             row.addView(dialogAction(if (layer.locked) "L" else "U") {
@@ -984,15 +1041,59 @@ class MainActivity : Activity() {
                 surface.toggleLayerLock(layer.id)
                 showLayersDialog()
             })
-            content.addView(row, LinearLayout.LayoutParams(-1, dp(43)).apply {
-                topMargin = dp(5)
+            row.addView(dialogAction("⋯") {
+                dialog.dismiss()
+                showLayerActionsDialog(layer.id)
+            })
+
+            val drag = text("⠿", 16f, accentBright, true, false).apply {
+                gravity = Gravity.CENTER
+                contentDescription = "Arrastar camada para reordenar"
+                setOnTouchListener { view, event ->
+                    when (event.actionMasked) {
+                        MotionEvent.ACTION_DOWN -> {
+                            view.tag = event.rawY
+                            true
+                        }
+                        MotionEvent.ACTION_UP -> {
+                            val startY = view.tag as? Float
+                            if (startY != null) {
+                                val delta = event.rawY - startY
+                                if (kotlin.math.abs(delta) > dp(16)) {
+                                    val steps = (kotlin.math.abs(delta) / dp(49)).toInt().coerceAtLeast(1)
+                                    val direction = if (delta < 0f) 1 else -1
+                                    repeat(steps.coerceAtMost(7)) {
+                                        surface.moveLayer(layer.id, direction)
+                                    }
+                                    dialog.dismiss()
+                                    showLayersDialog()
+                                }
+                            }
+                            true
+                        }
+                        MotionEvent.ACTION_CANCEL -> true
+                        else -> true
+                    }
+                }
+            }
+            row.addView(drag, LinearLayout.LayoutParams(dp(25), dp(48)))
+            stack.addView(row, LinearLayout.LayoutParams(-1, dp(58)).apply {
+                bottomMargin = dp(5)
             })
         }
+        scroll.addView(stack)
+        content.addView(scroll, LinearLayout.LayoutParams(-1, dp(326)))
 
-        content.addView(text("OPACIDADE DA CAMADA ATIVA", 8f, muted, true, true).apply {
-            setPadding(0, dp(10), 0, 0)
-        })
         val current = surface.layerInfo().firstOrNull { it.isCurrent }
+        content.addView(text("OPACIDADE DA CAMADA ATIVA", 8f, muted, true, true).apply {
+            setPadding(0, dp(6), 0, 0)
+        })
+        val opacityLine = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+        }
+        val opacityLabel = text("${((current?.opacity ?: 1f) * 100).toInt()}%", 8f, primaryText, true, false)
+        opacityLine.addView(opacityLabel, LinearLayout.LayoutParams(dp(42), dp(32)))
         val opacity = SeekBar(this).apply {
             max = 100
             progress = ((current?.opacity ?: 1f) * 100).toInt()
@@ -1000,36 +1101,54 @@ class MainActivity : Activity() {
             thumbTintList = ColorStateList.valueOf(accentBright)
             setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
                 override fun onProgressChanged(seekBar: SeekBar?, progress: Int, fromUser: Boolean) {
-                    current?.let { surface.setLayerOpacity(it.id, progress / 100f) }
+                    current?.let {
+                        surface.setLayerOpacity(it.id, progress / 100f)
+                        opacityLabel.text = "$progress%"
+                    }
                 }
                 override fun onStartTrackingTouch(seekBar: SeekBar?) = Unit
                 override fun onStopTrackingTouch(seekBar: SeekBar?) = Unit
             })
         }
-        content.addView(opacity)
+        opacityLine.addView(opacity, LinearLayout.LayoutParams(0, dp(32), 1f))
+        content.addView(opacityLine)
 
-        val actions = LinearLayout(this).apply {
+        val footer = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER
         }
-        actions.addView(dialogAction("Duplicar") {
+        fun footerAction(label: String, action: () -> Unit) {
+            footer.addView(dialogAction(label, action), LinearLayout.LayoutParams(0, dp(36), 1f))
+        }
+        footerAction("Nova") {
             dialog.dismiss()
             if (surface.layerInfo().size >= 8) {
                 Toast.makeText(this, "Limite de 8 camadas nesta versão.", Toast.LENGTH_SHORT).show()
-            } else {
-                surface.duplicateCurrentLayer()
-            }
+            } else surface.addLayer()
             refreshDocumentStatus()
             showLayersDialog()
-        }, LinearLayout.LayoutParams(0, dp(37), 1f))
-        actions.addView(dialogAction("Excluir") {
+        }
+        footerAction("Duplicar") {
+            dialog.dismiss()
+            val selected = surface.layerInfo().firstOrNull { it.isCurrent }
+            if (surface.layerInfo().size >= 8) {
+                Toast.makeText(this, "Limite de 8 camadas nesta versão.", Toast.LENGTH_SHORT).show()
+            } else surface.duplicateCurrentLayer()
+            refreshDocumentStatus()
+            showLayersDialog()
+        }
+        footerAction("Exportar") {
+            dialog.dismiss()
+            current?.let { beginLayerPngExport(it.id, it.name) }
+        }
+        footerAction("Excluir") {
             dialog.dismiss()
             surface.deleteCurrentLayer()
             refreshDocumentStatus()
             showLayersDialog()
-        }, LinearLayout.LayoutParams(0, dp(37), 1f).apply { leftMargin = dp(6) })
-        content.addView(actions, LinearLayout.LayoutParams(-1, dp(43)).apply {
-            topMargin = dp(8)
+        }
+        content.addView(footer, LinearLayout.LayoutParams(-1, dp(42)).apply {
+            topMargin = dp(6)
         })
 
         dialog = AlertDialog.Builder(this)
@@ -1037,7 +1156,56 @@ class MainActivity : Activity() {
             .setView(content)
             .setPositiveButton("Concluir", null)
             .create()
+        dialog.setOnDismissListener {
+            thumbnails.forEach { (view, bitmap) ->
+                view.setImageDrawable(null)
+                if (!bitmap.isRecycled) bitmap.recycle()
+            }
+        }
         dialog.show()
+        dialog.window?.setLayout(
+            (resources.displayMetrics.widthPixels * 0.94f).toInt(),
+            ViewGroup.LayoutParams.WRAP_CONTENT
+        )
+    }
+
+    private fun showLayerActionsDialog(layerId: Int) {
+        val surface = drawingSurface ?: return
+        val layer = surface.layerInfo().firstOrNull { it.id == layerId } ?: return
+        val actions = arrayOf(
+            "Renomear camada",
+            "Modo de mesclagem",
+            "Duplicar camada",
+            "Exportar camada em PNG",
+            "Excluir camada"
+        )
+        AlertDialog.Builder(this)
+            .setTitle(layer.name)
+            .setItems(actions) { _, which ->
+                when (which) {
+                    0 -> renameLayer(layer.id, layer.name)
+                    1 -> showLayerBlendDialog(layer.id)
+                    2 -> {
+                        surface.selectLayer(layer.id)
+                        if (surface.layerInfo().size >= 8) {
+                            Toast.makeText(this, "Limite de 8 camadas nesta versão.", Toast.LENGTH_SHORT).show()
+                        } else {
+                            surface.duplicateCurrentLayer()
+                        }
+                        refreshDocumentStatus()
+                        showLayersDialog()
+                    }
+                    3 -> beginLayerPngExport(layer.id, layer.name)
+                    4 -> {
+                        surface.selectLayer(layer.id)
+                        surface.deleteCurrentLayer()
+                        refreshDocumentStatus()
+                        showLayersDialog()
+                    }
+                }
+            }
+            .setNegativeButton("Cancelar", null)
+            .show()
     }
 
     private fun blendShortLabel(mode: DrawingSurfaceView.LayerBlendMode): String =
@@ -1472,7 +1640,6 @@ class MainActivity : Activity() {
     }
 
     private fun importImageAsLayer(uri: Uri) {
-        val surface = drawingSurface ?: return
         try {
             val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
             contentResolver.openInputStream(uri)?.use { stream ->
@@ -1490,7 +1657,6 @@ class MainActivity : Activity() {
             ) {
                 sampleSize *= 2
             }
-
             val options = BitmapFactory.Options().apply {
                 inSampleSize = sampleSize
                 inPreferredConfig = Bitmap.Config.ARGB_8888
@@ -1498,24 +1664,7 @@ class MainActivity : Activity() {
             val bitmap = contentResolver.openInputStream(uri)?.use { stream ->
                 BitmapFactory.decodeStream(stream, null, options)
             } ?: throw IllegalArgumentException("Não foi possível decodificar a imagem.")
-
-            val imported = try {
-                surface.importBitmapAsLayer(bitmap, "Imagem ${surface.layerInfo().size}")
-            } finally {
-                bitmap.recycle()
-            }
-
-            if (!imported) {
-                Toast.makeText(
-                    this,
-                    "Não foi possível importar. Verifique o limite de camadas e o tamanho do arquivo.",
-                    Toast.LENGTH_LONG
-                ).show()
-            } else {
-                saveProject(silent = true)
-                refreshDocumentStatus()
-                Toast.makeText(this, "Imagem adicionada como camada.", Toast.LENGTH_SHORT).show()
-            }
+            showImageImportOptionsDialog(bitmap)
         } catch (error: Exception) {
             Toast.makeText(
                 this,
@@ -1523,6 +1672,162 @@ class MainActivity : Activity() {
                 Toast.LENGTH_LONG
             ).show()
         }
+    }
+
+    private fun showImageImportOptionsDialog(source: Bitmap) {
+        val surface = drawingSurface
+        if (surface == null) {
+            source.recycle()
+            return
+        }
+        var handedToExtraction = false
+        val dialog = AlertDialog.Builder(this)
+            .setTitle("Usar imagem como")
+            .setItems(
+                arrayOf(
+                    "Referência para desenhar por cima",
+                    "Extrair traço e criar camadas",
+                    "Imagem normal na tela"
+                )
+            ) { _, which ->
+                when (which) {
+                    0 -> {
+                        val imported = surface.importBitmapAsLayer(
+                            source, "Referência", opacity = 0.38f, locked = true
+                        )
+                        source.recycle()
+                        if (imported) {
+                            saveProject(silent = true)
+                            refreshDocumentStatus()
+                            Toast.makeText(this, "Referência adicionada e bloqueada. Ajuste a opacidade nas camadas.", Toast.LENGTH_LONG).show()
+                        } else {
+                            Toast.makeText(this, "Não foi possível adicionar a referência: limite de camadas ou memória.", Toast.LENGTH_LONG).show()
+                        }
+                    }
+                    1 -> {
+                        handedToExtraction = true
+                        showLineExtractionDialog(source)
+                    }
+                    2 -> {
+                        val imported = surface.importBitmapAsLayer(
+                            source, "Imagem ${surface.layerInfo().size}"
+                        )
+                        source.recycle()
+                        if (imported) {
+                            saveProject(silent = true)
+                            refreshDocumentStatus()
+                            Toast.makeText(this, "Imagem adicionada como camada.", Toast.LENGTH_SHORT).show()
+                        } else {
+                            Toast.makeText(this, "Não foi possível importar: verifique o limite de camadas.", Toast.LENGTH_LONG).show()
+                        }
+                    }
+                }
+            }
+            .setNegativeButton("Cancelar", null)
+            .create()
+        dialog.setOnDismissListener {
+            if (!handedToExtraction && !source.isRecycled) source.recycle()
+        }
+        dialog.show()
+    }
+
+    private fun showLineExtractionDialog(source: Bitmap) {
+        val content = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(14), dp(6), dp(14), dp(4))
+        }
+        val preview = ImageView(this).apply {
+            scaleType = ImageView.ScaleType.FIT_CENTER
+            background = rounded(0xFF2B2533.toInt(), dp(9), divider, dp(1))
+            contentDescription = "Prévia do traço extraído"
+        }
+        content.addView(preview, LinearLayout.LayoutParams(-1, dp(178)))
+
+        var blackPoint = 38
+        var whitePoint = 238
+        var midpoint = 150
+        val blackValue = text("38", 8f, accentBright, true, false)
+        val whiteValue = text("238", 8f, accentBright, true, false)
+        val midValue = text("150", 8f, accentBright, true, false)
+
+        fun currentLevels(): LineArtLevels = LineArtLevels(
+            blackPoint = blackPoint.coerceIn(0, 254),
+            whitePoint = whitePoint.coerceAtLeast((blackPoint + 1).coerceAtMost(255)).coerceIn(1, 255),
+            midpoint = midpoint.coerceIn(0, 255)
+        )
+
+        fun refreshPreview() {
+            val next = LineArtExtractor.create(source, dp(220), dp(178), currentLevels())
+            val previous = preview.tag as? Bitmap
+            preview.setImageBitmap(next)
+            preview.tag = next
+            if (previous != null && !previous.isRecycled) previous.recycle()
+        }
+
+        fun levelRow(
+            label: String,
+            maxValue: Int,
+            initial: Int,
+            valueLabel: TextView,
+            update: (Int) -> Unit
+        ) {
+            val row = LinearLayout(this).apply {
+                orientation = LinearLayout.HORIZONTAL
+                gravity = Gravity.CENTER_VERTICAL
+            }
+            row.addView(text(label, 7.5f, muted, true, true), LinearLayout.LayoutParams(dp(75), dp(35)))
+            val seek = SeekBar(this).apply {
+                max = maxValue
+                progress = initial
+                progressTintList = ColorStateList.valueOf(accent)
+                thumbTintList = ColorStateList.valueOf(accentBright)
+                setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
+                    override fun onProgressChanged(seekBar: SeekBar?, progress: Int, fromUser: Boolean) {
+                        valueLabel.text = progress.toString()
+                        update(progress)
+                    }
+                    override fun onStartTrackingTouch(seekBar: SeekBar?) = Unit
+                    override fun onStopTrackingTouch(seekBar: SeekBar?) {
+                        refreshPreview()
+                    }
+                })
+            }
+            row.addView(seek, LinearLayout.LayoutParams(0, dp(35), 1f))
+            row.addView(valueLabel, LinearLayout.LayoutParams(dp(32), dp(35)))
+            content.addView(row)
+        }
+
+        levelRow("PRETO", 254, blackPoint, blackValue) { blackPoint = it }
+        levelRow("BRANCO", 255, whitePoint, whiteValue) { whitePoint = it }
+        levelRow("MEIO-TOM", 255, midpoint, midValue) { midpoint = it }
+        refreshPreview()
+
+        val dialog = AlertDialog.Builder(this)
+            .setTitle("Extrair desenho de linha")
+            .setMessage("Ajuste o preto, branco e meio-tom. As áreas brancas viram transparência para pintar em uma camada abaixo.")
+            .setView(content)
+            .setNegativeButton("Cancelar", null)
+            .setPositiveButton("Criar camadas", null)
+            .create()
+        dialog.setOnDismissListener {
+            val bitmap = preview.tag as? Bitmap
+            if (bitmap != null && !bitmap.isRecycled) bitmap.recycle()
+            if (!source.isRecycled) source.recycle()
+        }
+        dialog.setOnShowListener {
+            dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener {
+                val imported = surface.importLineArtAsLayers(source, currentLevels())
+                if (imported) {
+                    saveProject(silent = true)
+                    refreshDocumentStatus()
+                    Toast.makeText(this, "Traço extraído. A camada Cores ficou selecionada abaixo do desenho.", Toast.LENGTH_LONG).show()
+                    dialog.dismiss()
+                } else {
+                    Toast.makeText(this, "Não foi possível extrair: são necessárias duas vagas de camada e espaço de memória.", Toast.LENGTH_LONG).show()
+                }
+            }
+        }
+        dialog.show()
     }
 
     private fun beginPngExport() {
@@ -1543,12 +1848,37 @@ class MainActivity : Activity() {
         }
     }
 
+
+    private fun beginLayerPngExport(layerId: Int, layerName: String) {
+        val surface = drawingSurface ?: return
+        saveProject(silent = true)
+        pendingExportBitmap = surface.exportLayerBitmap(layerId)
+        if (pendingExportBitmap == null) {
+            Toast.makeText(this, "Não foi possível preparar a camada para exportação.", Toast.LENGTH_LONG).show()
+            return
+        }
+        val safeName = layerName.replace(Regex("[^A-Za-z0-9_-]"), "_")
+        val intent = Intent(Intent.ACTION_CREATE_DOCUMENT).apply {
+            addCategory(Intent.CATEGORY_OPENABLE)
+            type = "image/png"
+            putExtra(Intent.EXTRA_TITLE, "${projectName.replace(' ', '_')}_$safeName.png")
+        }
+        try {
+            startActivityForResult(intent, REQUEST_LAYER_EXPORT)
+        } catch (_: Exception) {
+            pendingExportBitmap?.recycle()
+            pendingExportBitmap = null
+            Toast.makeText(this, "Não foi possível abrir o seletor de arquivos.", Toast.LENGTH_LONG).show()
+        }
+    }
+
     private fun dp(value: Int): Int =
         (value * resources.displayMetrics.density).toInt().coerceAtLeast(1)
 
     companion object {
         private const val REQUEST_EXPORT = 4102
         private const val REQUEST_IMPORT = 4103
+        private const val REQUEST_LAYER_EXPORT = 4104
         private const val TITLE_VIEW_ID = 0xB171
     }
 }
