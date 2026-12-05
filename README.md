@@ -1,35 +1,33 @@
 # BIRIRI PAINTS
 
-An Android-first drawing studio designed around a portrait phone workflow.
+A portrait-first Android drawing studio with a BIRIRI AMOLED visual identity.
 
-## Current foundation
+## Current editor
 
-- Native Android Activity and native Android view hierarchy for a minimal, direct startup path.
-- Portrait-locked, immersive workspace; the status and navigation bars remain hidden while drawing.
-- AMOLED black interface with deep-purple panels and violet accents.
-- Custom Android drawing surface with touch input and historical MotionEvent samples.
-- Brush and eraser tools, thickness, opacity, color swatches, pressure option, undo, and redo.
-- Light neutral canvas for contrast against the ink.
+- Native Android Activity and View architecture.
+- AMOLED black workspace with deep-purple panels and violet accents.
+- Light 1800 × 2400 drawing page.
+- Pen, Pencil, Marker, Eraser, Line, Rectangle, and Ellipse.
+- Two-finger pinch zoom and pan.
+- Brush size, opacity, stabilizer, pressure toggle, and custom hex color.
+- Editable layers: create, select, duplicate, delete, reorder, rename, visibility, lock, and opacity.
+- Per-layer raster cache for committed strokes.
+- Local binary project save/load, automatic save on app pause, and PNG export.
 
-## Product roadmap
+## Product direction
 
-1. High-precision drawing engine: stylus input, stabilization, zoom/pan, and rendering performance.
-2. Brush Studio: brush families, thickness, texture, pressure, tilt, and custom presets.
-3. Animated ink brushes: Wiggly-style movement, particles, fluid ink, neon, glitch, and configurable dynamics.
-4. Layers and document model: non-destructive editing, masks, blend modes, autosave, and import/export.
-5. 2D animation: frame timeline, onion skin, playback, and guided in-between frames.
+The product research in `docs/IBISPAINT_PRODUCT_RESEARCH.md` maps the major workflows of professional mobile drawing apps into a staged BIRIRI roadmap. The current implementation is the first real editor foundation, not a claim of feature parity.
+
+Planned areas include a multi-project gallery, image import, fill and color sampling, selection and transforms, smudge/blur, non-destructive filters, blending/clipping, texture/custom brushes, materials, rulers, vector/text tools, and frame-by-frame animation.
 
 ## Build
 
-Open the project in Android Studio with JDK 17 and Android SDK 36. GitHub Actions runs JVM unit tests and assembles the debug APK. It does not rely on an emulator.
+Open the project in Android Studio with JDK 17 and Android SDK 36. GitHub Actions runs JVM unit tests and assembles the debug APK without an emulator.
 
-## Visual identity
+## Engineering
 
-The interface uses AMOLED black, deep-purple surfaces, and violet accents. The drawing canvas remains a clean light surface for contrast. The previously supplied Quarto Verde pack is documented separately as a source-asset archive; its green palette is not the active app theme. See docs/THEME_ASSETS.md.
-
-## Engineering notes
-
-- Package: com.biriri.paints
+- Package: `com.biriri.paints`
 - Min SDK: 26
 - Target SDK: 36
-- See AGENTS.md and docs/SESSION_CHECKPOINT.md.
+- App architecture: native Android UI; no Compose runtime in the startup path.
+- See `AGENTS.md`, `docs/SESSION_CHECKPOINT.md`, and `docs/THEME_ASSETS.md`.
