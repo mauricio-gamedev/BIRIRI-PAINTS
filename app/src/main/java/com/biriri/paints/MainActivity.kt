@@ -142,8 +142,13 @@ class MainActivity : Activity() {
             hideEditorDock()
             return
         }
+        if (drawingSurface != null && toolRailExpanded) {
+            setToolRailExpanded(false)
+            return
+        }
         if (drawingSurface != null) {
             saveProject(silent = true)
+            detachReferenceWindow()
             drawingSurface = null
             editorDockContainer = null
             editorDockBody = null
@@ -507,6 +512,7 @@ class MainActivity : Activity() {
         }
         row.addView(iconButton("‹", "Voltar para projetos") {
             saveProject(silent = true)
+            detachReferenceWindow()
             drawingSurface = null
             editorDockContainer = null
             editorDockBody = null
@@ -530,10 +536,10 @@ class MainActivity : Activity() {
         titleColumn.addView(projectTitleView)
         row.addView(titleColumn, LinearLayout.LayoutParams(0, dp(40), 1f))
 
-        zoomLabel = iconButton("100%", "Redefinir zoom") {
+        zoomLabel = iconButton("100%  •  0°", "Redefinir zoom e rotação do canvas") {
             drawingSurface?.resetViewport()
         }
-        row.addView(zoomLabel, LinearLayout.LayoutParams(dp(46), dp(35)))
+        row.addView(zoomLabel, LinearLayout.LayoutParams(dp(78), dp(35)))
         row.addView(iconButton("↶", "Desfazer") { drawingSurface?.undo() },
             LinearLayout.LayoutParams(dp(34), dp(35)))
         row.addView(iconButton("↷", "Refazer") { drawingSurface?.redo() },
