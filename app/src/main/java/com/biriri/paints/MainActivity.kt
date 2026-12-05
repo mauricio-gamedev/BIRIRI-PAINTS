@@ -60,6 +60,7 @@ class MainActivity : Activity() {
     private var selectedColor = palette.first()
     private var brushSize = 8f
     private var brushOpacity = 1f
+    private var pressureEnabled = false
     private var stabilizer = 18f
     private var brushKind = BrushKind.PEN
     private var selectedTool = DrawingSurfaceView.Tool.BRUSH
@@ -282,7 +283,7 @@ class MainActivity : Activity() {
         addPreset(presets, BrushKind.MARKER, "Marcador")
         dock.addView(presets, LinearLayout.LayoutParams(-1, dp(32)))
 
-        dock.addView(buildSliderRow("TAMANHO", brushSize.toInt().toString(), 1, 120, brushSize.toInt() - 1) { value ->
+        dock.addView(buildSliderRow("TAMANHO", brushSize.toInt().toString(), 1, 120, brushSize.toInt()) { value ->
             brushSize = (value + 1).toFloat()
             sizeValue?.text = brushSize.toInt().toString()
             applyBrushSettings()
@@ -325,8 +326,14 @@ class MainActivity : Activity() {
             it.setPadding(dp(5), 0, dp(8), 0)
         }
         footer.addView(zoomLabel)
+        footer.addView(iconButton(if (pressureEnabled) "P ON" else "P OFF", "Alternar pressão da caneta") {
+            pressureEnabled = !pressureEnabled
+            it as TextView
+            (it as TextView).text = if (pressureEnabled) "P ON" else "P OFF"
+            applyBrushSettings()
+        }, LinearLayout.LayoutParams(dp(58), dp(30)))
         footer.addView(iconButton("1:1", "Centralizar tela") { drawingSurface?.resetViewport() },
-            LinearLayout.LayoutParams(dp(43), dp(30)))
+            LinearLayout.LayoutParams(dp(43), dp(30)).apply { leftMargin = dp(4) })
         footer.addView(Space(this), LinearLayout.LayoutParams(0, 1, 1f))
         layerSummary = text("1 camada", 8f, muted, false, false)
         footer.addView(layerSummary)
@@ -509,7 +516,7 @@ class MainActivity : Activity() {
         sizeDp = brushSize,
         colorArgb = selectedColor,
         opacity = brushOpacity,
-        pressureEnabled = true,
+        pressureEnabled = pressureEnabled,
         stabilizer = stabilizer,
         kind = brushKind
     )
@@ -525,6 +532,7 @@ class MainActivity : Activity() {
 
     private fun showLayersDialog() {
         val surface = drawingSurface ?: return
+        lateinit var dialog: AlertDialog
         val content = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             setPadding(dp(16), dp(10), dp(16), dp(6))
@@ -540,7 +548,12 @@ class MainActivity : Activity() {
         header.addView(text("ORGANIZAÇÃO DO DESENHO", 9f, muted, true, true),
             LinearLayout.LayoutParams(0, dp(35), 1f))
         header.addView(iconButton("+", "Adicionar camada") {
-            surface.addLayer()
+            dialog.dismiss()
+            if (surface.layerInfo().size >= 8) {
+                Toast.makeText(this, "Limite de 8 camadas nesta versão.", Toast.LENGTH_SHORT).show()
+            } else {
+                surface.addLayer()
+            }
             refreshDocumentStatus()
             showLayersDialog()
         }, LinearLayout.LayoutParams(dp(35), dp(35)))
@@ -558,10 +571,12 @@ class MainActivity : Activity() {
                 )
                 setPadding(dp(6), dp(3), dp(4), dp(3))
                 setOnClickListener {
+                    dialog.dismiss()
                     surface.selectLayer(layer.id)
                     showLayersDialog()
                 }
                 setOnLongClickListener {
+                    dialog.dismiss()
                     renameLayer(layer.id, layer.name)
                     true
                 }
@@ -569,6 +584,7 @@ class MainActivity : Activity() {
             row.addView(text(if (layer.visible) "◉" else "○", 15f, accentBright, true, false).apply {
                 gravity = Gravity.CENTER
                 setOnClickListener {
+                    dialog.dismiss()
                     surface.toggleLayerVisibility(layer.id)
                     showLayersDialog()
                 }
@@ -576,14 +592,17 @@ class MainActivity : Activity() {
             row.addView(text(layer.name, 10f, primaryText, layer.isCurrent, false),
                 LinearLayout.LayoutParams(0, dp(35), 1f))
             row.addView(dialogAction("↑") {
+                dialog.dismiss()
                 surface.moveLayer(layer.id, 1)
                 showLayersDialog()
             })
             row.addView(dialogAction("↓") {
+                dialog.dismiss()
                 surface.moveLayer(layer.id, -1)
                 showLayersDialog()
             })
             row.addView(dialogAction(if (layer.locked) "L" else "U") {
+                dialog.dismiss()
                 surface.toggleLayerLock(layer.id)
                 showLayersDialog()
             })
@@ -616,11 +635,17 @@ class MainActivity : Activity() {
             gravity = Gravity.CENTER
         }
         actions.addView(dialogAction("Duplicar") {
-            surface.duplicateCurrentLayer()
+            dialog.dismiss()
+            if (surface.layerInfo().size >= 8) {
+                Toast.makeText(this, "Limite de 8 camadas nesta versão.", Toast.LENGTH_SHORT).show()
+            } else {
+                surface.duplicateCurrentLayer()
+            }
             refreshDocumentStatus()
             showLayersDialog()
         }, LinearLayout.LayoutParams(0, dp(37), 1f))
         actions.addView(dialogAction("Excluir") {
+            dialog.dismiss()
             surface.deleteCurrentLayer()
             refreshDocumentStatus()
             showLayersDialog()
@@ -629,11 +654,12 @@ class MainActivity : Activity() {
             topMargin = dp(8)
         })
 
-        AlertDialog.Builder(this)
+        dialog = AlertDialog.Builder(this)
             .setTitle("Camadas")
             .setView(content)
             .setPositiveButton("Concluir", null)
-            .show()
+            .create()
+        dialog.show()
     }
 
     private fun dialogAction(value: String, action: () -> Unit): TextView {
