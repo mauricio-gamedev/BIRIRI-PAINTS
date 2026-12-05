@@ -20,9 +20,12 @@ Rebuild the drawing application as a full mobile creative studio inspired by the
 - Native Android Activity/View architecture, with no Compose startup dependency.
 - Portrait AMOLED-black workspace with deep-purple panels and violet accents.
 - Local project gallery: create, open, rename, delete, and timestamp local projects.
+- One-time migration of the earlier 0.2.0 workspace save into the new project gallery.
 - New-canvas presets: portrait 1800×2400, square 1800×1800, story 1080×1920, landscape 2400×1600.
 - Image import from Android's document picker into a separate embedded raster layer (stored inside the .bpaint file).
 - Eyedropper sampling from the visible merged canvas; it returns directly to the brush.
+- Image-backed layers are embedded in the project file using project format v2.
+- Layer blend modes: Normal, Multiply, Screen, and Add; project format v3 stores blend mode per layer.
 - Eyedropper samples the visible merged canvas and returns to the brush tool.
 - Canvas dimensions are stored in the project file and detected when reopening.
 - Document-coordinate drawing with two-finger pinch zoom and pan.
