@@ -971,7 +971,6 @@ class MainActivity : Activity() {
             .setTitle("Seletor de cor")
             .setView(content)
             .setNegativeButton("Cancelar", null)
-            .setNeutralButton("Usar HEX", null)
             .setPositiveButton("Aplicar") { _, _ ->
                 try {
                     selectedColor = Color.parseColor(hexInput.text.toString().trim())
