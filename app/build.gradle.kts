@@ -5,7 +5,7 @@ plugins {
 
 android {
     namespace = "com.biriri.paints"
-    compileSdk = 36
+    compileSdk = 37
 
     defaultConfig {
         applicationId = "com.biriri.paints"
@@ -31,7 +31,7 @@ android {
 }
 
 dependencies {
-    val composeBom = platform("androidx.compose:compose-bom:2026.11.01")
+    val composeBom = platform("androidx.compose:compose-bom:2026.08.00")
 
     implementation(composeBom)
     androidTestImplementation(composeBom)
