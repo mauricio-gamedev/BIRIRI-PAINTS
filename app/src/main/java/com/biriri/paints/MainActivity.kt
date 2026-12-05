@@ -1736,6 +1736,11 @@ class MainActivity : Activity() {
     }
 
     private fun showLineExtractionDialog(source: Bitmap) {
+        val surface = drawingSurface
+        if (surface == null) {
+            if (!source.isRecycled) source.recycle()
+            return
+        }
         val content = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             setPadding(dp(14), dp(6), dp(14), dp(4))
