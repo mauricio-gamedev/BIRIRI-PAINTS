@@ -1,9 +1,9 @@
 # Session checkpoint
 
 Date: 2026-12-05  
-Branch: feat/creative-studio-rebuild  
+Branch: feat/ibispaint-workflow-expansion  
 Project: BIRIRI PAINTS  
-Version: 0.3.0 / versionCode 3
+Version: 0.5.0 / versionCode 5
 
 ## User direction
 
@@ -74,3 +74,71 @@ Rebuild the drawing application as a full mobile creative studio inspired by the
 3. Add selection/transform, smudge/blur, non-destructive filters, blend modes, clipping, and alpha lock.
 4. Add brush textures, custom presets, materials, rulers, vector/text tools.
 5. Build the animation document model, timeline, onion skin, playback, and export.
+
+
+## Expansion 0.4.0 — editor navigation
+
+### User feedback
+- The 0.3 editor placed most controls in a single dense screen.
+- Owner requested a structural expansion inspired by ibisPaint's toolbar/panel workflow, while preserving the BIRIRI visual identity.
+- Owner confirmed that 0.3.0 passed and was tested on the target Samsung device.
+
+### Interface changes in this branch
+- Reorganized the editor into a compact top bar, persistent vertical tool rail, central drawing canvas, contextual dock, and bottom action bar.
+- The vertical rail exposes only implemented tools: brush, eraser, line, rectangle, ellipse, eyedropper, and fill.
+- The top bar contains project navigation/name, zoom reset, undo, redo, and overflow actions.
+- The bottom bar opens brush properties, colors, layers, image import, save, and export.
+- Brush settings and the palette are separate contextual docks; they are not permanently displayed over the canvas.
+- Layer management remains a separate layer panel.
+- Added live color preview/HEX refresh in the color dock.
+- Kept local project storage and the .bpaint file format unchanged.
+
+### Version and signing
+- Application ID remains com.biriri.paints.
+- Version advanced to 0.4.0 / versionCode 4.
+- Gradle now declares the debug signing config once and explicitly uses the existing private CI debug keystore.
+- The 0.3.0 APK from Actions run #108 was inspected: its APK signing certificate SHA-256 matches the certificate fingerprint of the cached key. The 0.4.0 workflow must compare the APK certificate against the same key before upload. GitHub Actions cache is not an absolute permanent secret store and can be evicted. The CI now pins the expected public certificate fingerprint and rejects a missing/changed key instead of silently creating an incompatible APK. For long-term release signing, migrate the private keystore to an encrypted repository secret or external secret store.
+- Never generate a replacement debug key, change the application ID, or commit the keystore.
+
+### Validation status
+- 0.3.0 Actions run #108 passed JVM tests and debug APK assembly and was installed/tested by the owner.
+- 0.4.0 code in this branch has not yet been device-tested.
+- Run GitHub Actions unit tests and assembleDebug before opening the expansion PR.
+- Validate toolbar taps, tool changes, panel show/hide, color updates, undo/redo, project save/reopen, import, layers, and PNG export on the S21 FE.
+
+### Remaining gaps
+- Lasso/magic-wand selection, transform handles, smudge/blur, non-destructive filters, custom texture brushes, materials, rulers, vector/text tools, and animation are not implemented in this expansion.
+
+
+## Expansion 0.5.0 — layers, line extraction, brushes, stroke response
+
+### User direction
+- Owner tested the 0.4.0 interface and requested a major workflow expansion based on the strengths of ibisPaint: layer management, importing an image for tracing, line extraction, brush variety, and more controlled stroke response.
+- Keep BIRIRI's own visual identity, keep the editor shell, and do not copy proprietary artwork or brush assets.
+
+### Implemented in this branch
+- Added three brush types alongside the existing presets: Soft Dip Pen, Felt Tip, and Airbrush.
+- Added independent speed-sensitive stroke correction to BrushSettings; it is serialized per stroke.
+- The drawing engine now uses a restrained combination of constant stabilization and speed-dependent correction rather than adding a fixed artificial wait.
+- Added a tonal line-art extractor with black, white, and midpoint levels.
+- Imported images can be added as standard raster layers, semi-transparent locked tracing references, or converted to transparent ink.
+- Line extraction creates a transparent "Traço extraído" layer and a blank "Cores" layer underneath; "Cores" is selected.
+- Improved the layer panel with thumbnails, active layer selection, visibility, lock, blend-mode context, opacity slider, drag ordering, duplicate, rename, delete, and per-layer transparent PNG export.
+- Advanced .bpaint document format to v4, retaining read support for v1–v3 and defaulting older strokes to standard fast correction.
+- Preserved application ID com.biriri.paints and the pinned signing certificate.
+
+### Engineering notes
+- The layer limit remains 8 to avoid increasing memory use without profiling on the target phone.
+- Airbrush uses radial-gradient stamps, felt tip has a square cap, and soft dip pen uses tapered ends. These are original render behaviors, not copied ibisPaint brush assets.
+- Line-art extraction is performed on a new bitmap and does not modify the source image.
+- CI workflow now accepts feature-branch PR targets.
+
+### Validation status
+- New JVM tests cover tonal line mapping and expanded brush settings.
+- CI must pass testDebugUnitTest and assembleDebug, including APK certificate verification.
+- Physical validation on the user's Galaxy S21 FE is still pending. In particular, test drag reorder, import/reference, extraction levels, layer exports, brush feel, memory, and undo/redo with a real document.
+
+### Follow-up candidates
+- Layer folders, clipping masks, alpha lock, merge-down, and a more advanced transform tool.
+- Cubic stroke interpolation and after-stroke correction, guided by measured device latency and user feel.
+- Brush customization and textured brushes after the renderer has memory/performance instrumentation.
