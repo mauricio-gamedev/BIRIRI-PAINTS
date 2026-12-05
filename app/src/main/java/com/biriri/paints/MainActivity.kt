@@ -1266,20 +1266,29 @@ class MainActivity : Activity() {
         var fullSize: Bitmap? = null
         var thumbnail: Bitmap? = null
         try {
-            fullSize = surface.exportBitmap()
-            thumbnail = Bitmap.createBitmap(120, 160, Bitmap.Config.ARGB_8888)
-            val canvas = android.graphics.Canvas(thumbnail)
+            val sourceBitmap = surface.exportBitmap()
+            fullSize = sourceBitmap
+            val previewBitmap = Bitmap.createBitmap(120, 160, Bitmap.Config.ARGB_8888)
+            thumbnail = previewBitmap
+            val canvas = android.graphics.Canvas(previewBitmap)
             canvas.drawColor(paper)
-            val scale = minOf(120f / fullSize.width, 160f / fullSize.height)
-            val width = fullSize.width * scale
-            val height = fullSize.height * scale
+            val scale = minOf(120f / sourceBitmap.width, 160f / sourceBitmap.height)
+            val width = sourceBitmap.width * scale
+            val height = sourceBitmap.height * scale
             val left = (120f - width) / 2f
             val top = (160f - height) / 2f
-            val paint = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG or android.graphics.Paint.FILTER_BITMAP_FLAG)
-            canvas.drawBitmap(fullSize, null, android.graphics.RectF(left, top, left + width, top + height), paint)
+            val paint = android.graphics.Paint(
+                android.graphics.Paint.ANTI_ALIAS_FLAG or android.graphics.Paint.FILTER_BITMAP_FLAG
+            )
+            canvas.drawBitmap(
+                sourceBitmap,
+                null,
+                android.graphics.RectF(left, top, left + width, top + height),
+                paint
+            )
             projectsDirectory.mkdirs()
             java.io.FileOutputStream(projectThumbnailFile(autoSaveFile.nameWithoutExtension)).use { output ->
-                thumbnail.compress(Bitmap.CompressFormat.PNG, 100, output)
+                previewBitmap.compress(Bitmap.CompressFormat.PNG, 100, output)
             }
         } catch (_: Exception) {
             // Thumbnail failure must never block the project save.
