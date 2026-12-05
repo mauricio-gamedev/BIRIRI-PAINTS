@@ -57,6 +57,7 @@ class MainActivity : Activity() {
     )
 
     private var projectName = "Meu desenho"
+    private var projectTitleView: TextView? = null
     private var selectedColor = palette.first()
     private var brushSize = 8f
     private var brushOpacity = 1f
@@ -76,8 +77,11 @@ class MainActivity : Activity() {
     private var colorSwatches = mutableListOf<Pair<View, Int>>()
     private var pendingExportBitmap: Bitmap? = null
 
+    private val projectsDirectory: File
+        get() = File(filesDir, "projects")
+
     private val autoSaveFile: File
-        get() = File(filesDir, "workspace/last-project.bpaint")
+        get() = File(projectsDirectory, safeProjectFileName(projectName) + ".bpaint")
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -86,8 +90,8 @@ class MainActivity : Activity() {
         window.navigationBarColor = bg
         window.setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_ADJUST_NOTHING)
         projectName = getSharedPreferences("biriri-settings", MODE_PRIVATE)
-            .getString("project-name", "Meu desenho") ?: "Meu desenho"
-        setContentView(buildStudio())
+            .getString("last-project", "Meu desenho") ?: "Meu desenho"
+        setContentView(buildGallery())
         hideSystemBars()
     }
 
@@ -145,7 +149,137 @@ class MainActivity : Activity() {
         }
     }
 
-    private fun buildStudio(): View {
+    private fun buildGallery(): View {
+        val root = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setBackgroundColor(bg)
+            setPadding(dp(18), dp(18), dp(18), dp(16))
+        }
+
+        val brandRow = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+        }
+        val brand = text("BP", 15f, bg, true, true).apply {
+            gravity = Gravity.CENTER
+            background = rounded(accent, dp(11))
+        }
+        brandRow.addView(brand, LinearLayout.LayoutParams(dp(42), dp(42)))
+        val brandTitle = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(10), 0, 0, 0)
+            addView(text("BIRIRI PAINTS", 13f, primaryText, true, true))
+            addView(text("ATELIÊ DIGITAL", 8f, muted, false, true))
+        }
+        brandRow.addView(brandTitle, LinearLayout.LayoutParams(0, -2, 1f))
+        brandRow.addView(iconButton("⚙", "Preferências") { showPreferencesDialog() },
+            LinearLayout.LayoutParams(dp(42), dp(42)))
+        root.addView(brandRow)
+
+        root.addView(text("Seu espaço de criação", 21f, primaryText, true, false).apply {
+            setPadding(0, dp(28), 0, dp(4))
+        })
+        root.addView(text("Desenhe, experimente e continue de onde parou.", 11f, muted, false, false))
+
+        val createCard = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            gravity = Gravity.CENTER
+            background = rounded(selectedPanel, dp(16), accent, dp(1))
+            setPadding(dp(16), dp(16), dp(16), dp(16))
+            setOnClickListener { showNewProjectDialog() }
+        }
+        createCard.addView(text("+", 28f, accentBright, true, false).apply {
+            gravity = Gravity.CENTER
+        })
+        createCard.addView(text("NOVO DESENHO", 12f, primaryText, true, true).apply {
+            gravity = Gravity.CENTER
+            setPadding(0, dp(4), 0, 0)
+        })
+        createCard.addView(text("Canvas de ilustração • 1800 × 2400", 9f, muted, false, false).apply {
+            gravity = Gravity.CENTER
+        })
+        root.addView(createCard, LinearLayout.LayoutParams(-1, dp(112)).apply {
+            topMargin = dp(20)
+        })
+
+        root.addView(text("PROJETOS NO DISPOSITIVO", 9f, muted, true, true).apply {
+            setPadding(0, dp(24), 0, dp(8))
+        })
+
+        val scroll = android.widget.ScrollView(this).apply {
+            isFillViewport = true
+            isVerticalScrollBarEnabled = false
+        }
+        val projectList = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+        }
+        val projectFiles = projectsDirectory.listFiles { file ->
+            file.isFile && file.extension.equals("bpaint", ignoreCase = true)
+        }?.sortedByDescending { it.lastModified() }.orEmpty()
+
+        if (projectFiles.isEmpty()) {
+            val empty = LinearLayout(this).apply {
+                orientation = LinearLayout.VERTICAL
+                gravity = Gravity.CENTER
+                background = rounded(panel, dp(14), divider, dp(1))
+                setPadding(dp(18), dp(28), dp(18), dp(28))
+                addView(text("Nenhum projeto salvo ainda.", 12f, primaryText, true, false).apply {
+                    gravity = Gravity.CENTER
+                })
+                addView(text("Crie um desenho para ele aparecer aqui.", 9f, muted, false, false).apply {
+                    gravity = Gravity.CENTER
+                    setPadding(0, dp(5), 0, 0)
+                })
+            }
+            projectList.addView(empty, LinearLayout.LayoutParams(-1, dp(112)))
+        } else {
+            projectFiles.forEach { file ->
+                val name = file.nameWithoutExtension.replace('_', ' ')
+                val item = LinearLayout(this).apply {
+                    orientation = LinearLayout.HORIZONTAL
+                    gravity = Gravity.CENTER_VERTICAL
+                    background = rounded(panel, dp(12), divider, dp(1))
+                    setPadding(dp(12), dp(8), dp(8), dp(8))
+                    setOnClickListener { openProject(file) }
+                }
+                val preview = FrameLayout(this).apply {
+                    background = rounded(elevatedPanel, dp(8), divider, dp(1))
+                    addView(text("▧", 21f, accentBright, true, false).apply {
+                        gravity = Gravity.CENTER
+                    }, FrameLayout.LayoutParams(-1, -1))
+                }
+                item.addView(preview, LinearLayout.LayoutParams(dp(48), dp(58)))
+                val details = LinearLayout(this).apply {
+                    orientation = LinearLayout.VERTICAL
+                    setPadding(dp(11), 0, 0, 0)
+                    addView(text(name, 11f, primaryText, true, false))
+                    val date = java.text.SimpleDateFormat("dd/MM/yyyy • HH:mm", java.util.Locale("pt", "BR"))
+                        .format(java.util.Date(file.lastModified()))
+                    addView(text("Salvo em $date", 8f, muted, false, false).apply {
+                        setPadding(0, dp(4), 0, 0)
+                    })
+                }
+                item.addView(details, LinearLayout.LayoutParams(0, -2, 1f))
+                item.addView(iconButton("⋯", "Opções do projeto") { showProjectMenu(it, file) },
+                    LinearLayout.LayoutParams(dp(38), dp(38)))
+                projectList.addView(item, LinearLayout.LayoutParams(-1, dp(76)).apply {
+                    bottomMargin = dp(7)
+                })
+            }
+        }
+        scroll.addView(projectList)
+        root.addView(scroll, LinearLayout.LayoutParams(-1, 0, 1f).apply {
+            topMargin = dp(4)
+        })
+
+        root.addView(text("Projetos salvos localmente • sem conta obrigatória", 8f, muted, false, false).apply {
+            gravity = Gravity.CENTER
+            setPadding(0, dp(8), 0, 0)
+        })
+        return root
+    }
+
+    private fun buildStudio(loadExisting: Boolean = false): View {
         val root = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             setBackgroundColor(bg)
@@ -171,7 +305,7 @@ class MainActivity : Activity() {
         drawingSurface = surface
         canvasFrame.addView(surface, FrameLayout.LayoutParams(-1, -1))
         val autoSave = autoSaveFile
-        if (autoSave.exists() && surface.loadDocument(autoSave)) {
+        if (loadExisting && autoSave.exists() && surface.loadDocument(autoSave)) {
             Toast.makeText(this, "Último projeto restaurado.", Toast.LENGTH_SHORT).show()
         }
         root.addView(canvasFrame, LinearLayout.LayoutParams(-1, 0, 1f).apply {
@@ -191,8 +325,11 @@ class MainActivity : Activity() {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
         }
-        row.addView(iconButton("‹", "Voltar") {
-            showEditorMenu(it)
+        row.addView(iconButton("‹", "Voltar para projetos") {
+            saveProject(silent = true)
+            drawingSurface = null
+            setContentView(buildGallery())
+            hideSystemBars()
         }, LinearLayout.LayoutParams(dp(38), dp(39)))
 
         val titleColumn = LinearLayout(this).apply {
@@ -202,10 +339,11 @@ class MainActivity : Activity() {
             setOnClickListener { editProjectName() }
         }
         titleColumn.addView(text("BIRIRI PAINTS", 11f, primaryText, true, true))
-        titleColumn.addView(text(projectName, 9f, muted, false, false).also {
+        projectTitleView = text(projectName, 9f, muted, false, false).also {
             it.id = TITLE_VIEW_ID
             it.contentDescription = "Nome do projeto. Toque para editar."
-        })
+        }
+        titleColumn.addView(projectTitleView)
         row.addView(titleColumn, LinearLayout.LayoutParams(0, dp(42), 1f))
 
         row.addView(iconButton("↶", "Desfazer") { drawingSurface?.undo() })
@@ -739,6 +877,109 @@ class MainActivity : Activity() {
         menu.show()
     }
 
+    private fun showNewProjectDialog() {
+        val edit = EditText(this).apply {
+            setText("Meu desenho")
+            setTextColor(primaryText)
+            hint = "Nome do projeto"
+        }
+        AlertDialog.Builder(this)
+            .setTitle("Novo desenho")
+            .setMessage("Crie um projeto local para começar.")
+            .setView(edit)
+            .setNegativeButton("Cancelar", null)
+            .setPositiveButton("Criar") { _, _ ->
+                val requestedName = edit.text.toString().trim().ifBlank { "Meu desenho" }
+                projectName = uniqueProjectName(requestedName)
+                getSharedPreferences("biriri-settings", MODE_PRIVATE).edit()
+                    .putString("last-project", projectName).apply()
+                drawingSurface = null
+                setContentView(buildStudio(loadExisting = false))
+                hideSystemBars()
+            }
+            .show()
+    }
+
+    private fun openProject(file: File) {
+        projectName = file.nameWithoutExtension.replace('_', ' ')
+        getSharedPreferences("biriri-settings", MODE_PRIVATE).edit()
+            .putString("last-project", projectName).apply()
+        drawingSurface = null
+        setContentView(buildStudio(loadExisting = true))
+        hideSystemBars()
+    }
+
+    private fun showProjectMenu(anchor: View, file: File) {
+        val menu = PopupMenu(this, anchor)
+        menu.menu.add("Abrir")
+        menu.menu.add("Renomear")
+        menu.menu.add("Excluir")
+        menu.setOnMenuItemClickListener { item ->
+            when (item.title.toString()) {
+                "Abrir" -> openProject(file)
+                "Renomear" -> {
+                    val edit = EditText(this).apply {
+                        setText(file.nameWithoutExtension.replace('_', ' '))
+                        setTextColor(primaryText)
+                    }
+                    AlertDialog.Builder(this)
+                        .setTitle("Renomear projeto")
+                        .setView(edit)
+                        .setNegativeButton("Cancelar", null)
+                        .setPositiveButton("Salvar") { _, _ ->
+                            val newName = uniqueProjectName(edit.text.toString().trim().ifBlank {
+                                file.nameWithoutExtension
+                            }, file)
+                            file.renameTo(File(projectsDirectory, safeProjectFileName(newName) + ".bpaint"))
+                            setContentView(buildGallery())
+                        }
+                        .show()
+                }
+                "Excluir" -> AlertDialog.Builder(this)
+                    .setTitle("Excluir projeto?")
+                    .setMessage("O arquivo local será removido deste aparelho.")
+                    .setNegativeButton("Cancelar", null)
+                    .setPositiveButton("Excluir") { _, _ ->
+                        file.delete()
+                        setContentView(buildGallery())
+                    }
+                    .show()
+            }
+            true
+        }
+        menu.show()
+    }
+
+    private fun showPreferencesDialog() {
+        val message = "O BIRIRI PAINTS está em desenvolvimento. O projeto é salvo localmente e a interface usa o tema AMOLED roxo/preto."
+        AlertDialog.Builder(this)
+            .setTitle("Preferências")
+            .setMessage(message)
+            .setPositiveButton("Fechar", null)
+            .show()
+    }
+
+    private fun uniqueProjectName(requested: String, currentFile: File? = null): String {
+        val base = requested.take(35).ifBlank { "Meu desenho" }
+        var candidate = base
+        var suffix = 2
+        while (File(projectsDirectory, safeProjectFileName(candidate) + ".bpaint").exists() &&
+            File(projectsDirectory, safeProjectFileName(candidate) + ".bpaint") != currentFile
+        ) {
+            candidate = "$base ($suffix)"
+            suffix++
+        }
+        return candidate
+    }
+
+    private fun safeProjectFileName(value: String): String {
+        val cleaned = value.trim()
+            .replace(Regex("[^A-Za-z0-9 _-]"), "")
+            .replace(Regex("\\s+"), "_")
+            .trim('_')
+        return cleaned.ifBlank { "Meu_desenho" }.take(45)
+    }
+
     private fun editProjectName() {
         val edit = EditText(this).apply {
             setText(projectName)
@@ -751,10 +992,17 @@ class MainActivity : Activity() {
             .setNegativeButton("Cancelar", null)
             .setPositiveButton("Salvar") { _, _ ->
                 projectName = edit.text.toString().trim().ifBlank { "Meu desenho" }
+                val oldFile = autoSaveFile
+                val oldName = projectName
+                projectName = edit.text.toString().trim().ifBlank { oldName }
+                val newFile = autoSaveFile
+                if (oldFile.exists() && oldFile != newFile) {
+                    oldFile.renameTo(newFile)
+                }
                 getSharedPreferences("biriri-settings", MODE_PRIVATE).edit()
-                    .putString("project-name", projectName).apply()
+                    .putString("last-project", projectName).apply()
+                projectTitleView?.text = projectName
                 saveProject(silent = true)
-                recreate()
             }
             .show()
     }
