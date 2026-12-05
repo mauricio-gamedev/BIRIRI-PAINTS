@@ -1204,7 +1204,7 @@ class MainActivity : Activity() {
 
     private fun safeProjectFileName(value: String): String {
         val cleaned = value.trim()
-            .replace(Regex("[^A-Za-z0-9 _-]"), "")
+            .replace(Regex("[^\\p{L}\\p{N} _-]"), "")
             .replace(Regex("\\s+"), "_")
             .trim('_')
         return cleaned.ifBlank { "Meu_desenho" }.take(45)
