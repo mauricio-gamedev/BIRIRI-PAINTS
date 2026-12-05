@@ -2,7 +2,7 @@
 
 A landscape-first Android drawing studio with its own BIRIRI AMOLED visual identity.
 
-## Editor foundation (0.5.0)
+## Editor foundation (0.6.0)
 
 - Native Android Activity and View architecture.
 - AMOLED-black workspace with deep-purple panels and violet accents.
@@ -15,8 +15,13 @@ A landscape-first Android drawing studio with its own BIRIRI AMOLED visual ident
 - Six distinct brush presets: Pen, soft dip pen, Pencil, felt tip, Marker, and Airbrush.
 - Size, opacity, pressure, regular stabilization, and speed-sensitive stroke correction.
 - HSB/alpha/HEX color selector and custom palette swatches.
-- Layer stack with image thumbnails, selection, drag reorder, visibility, lock, opacity, duplication, deletion, rename, and Normal/Multiply/Screen/Add blending.
+- Floating translucent layer panel with image thumbnails, selection, drag reorder, visibility, lock, opacity, duplication, deletion, rename, and Normal/Multiply/Screen/Add blending.
 - Transparent per-layer PNG export.
+- Full-screen landscape canvas: tool rail collapses to a floating handle and opens as a translucent overlay without shrinking the drawing area.
+- Floating brush/color properties docks and bottom controls overlay the canvas instead of reserving layout space.
+- Two-finger viewport gestures support independent panning, pinch zoom, and free rotation while keeping strokes aligned with the rotated canvas.
+- Independent draggable/resizable reference-image window with hide/show and persistent local reference storage.
+- PNG export saves directly to Pictures/BIRIRI PAINTS through MediaStore on Android 10+, with a document-picker fallback on older Android.
 - Import artwork as a normal image layer or a locked, semi-transparent tracing reference.
 - Extract photographed line art with black/white/midpoint controls into a transparent ink layer, with a blank color layer beneath it.
 - Merged-canvas eyedropper and contiguous fill.
@@ -39,7 +44,7 @@ Open the project in Android Studio with JDK 17 and Android SDK 36. GitHub Action
 ## Engineering
 
 - Package: com.biriri.paints
-- Version: 0.5.0 / versionCode 5
+- Version: 0.6.0 / versionCode 6
 - Min SDK: 26
 - Target SDK: 36
 - App architecture: native Android UI; no Compose runtime in the startup path.
