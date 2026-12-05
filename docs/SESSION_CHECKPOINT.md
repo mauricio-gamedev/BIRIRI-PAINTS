@@ -45,3 +45,9 @@ Project: BIRIRI PAINTS
 - Added a connected Android emulator smoke test that launches MainActivity and confirms the Compose host remains attached.
 - CI captures emulator logcat and test reports, including on failure.
 - Physical-device validation on the target Samsung remains required.
+
+
+## Emulator CI adjustment
+- The first API 36 emulator runner could not expose `emulator-5554` to ADB before starting the test.
+- Updated the smoke-test runner to Android API 35 / Google APIs x86_64, enabled KVM explicitly, and extended emulator boot timeout to 600 seconds.
+- The application startup test is not considered passed until the connected Android test succeeds.
