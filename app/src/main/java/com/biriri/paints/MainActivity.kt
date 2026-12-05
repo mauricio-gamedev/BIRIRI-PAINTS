@@ -1252,7 +1252,7 @@ class MainActivity : Activity() {
         footerAction("Nova") {
             dialog.dismiss()
             if (surface.layerInfo().size >= 9) {
-                Toast.makeText(this, "Limite de 7 camadas de arte mais a camada de seleção.", Toast.LENGTH_SHORT).show()
+                Toast.makeText(this, "Limite de 8 camadas de arte mais a camada de seleção.", Toast.LENGTH_SHORT).show()
             } else surface.addLayer()
             refreshDocumentStatus()
             showLayersDialog()
@@ -1269,7 +1269,7 @@ class MainActivity : Activity() {
             footerAction("Duplicar") {
                 dialog.dismiss()
                 if (surface.layerInfo().size >= 9) {
-                    Toast.makeText(this, "Limite de 7 camadas de arte mais a camada de seleção.", Toast.LENGTH_SHORT).show()
+                    Toast.makeText(this, "Limite de 8 camadas de arte mais a camada de seleção.", Toast.LENGTH_SHORT).show()
                 } else surface.duplicateCurrentLayer()
                 refreshDocumentStatus()
                 showLayersDialog()
