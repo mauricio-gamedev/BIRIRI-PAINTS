@@ -414,6 +414,7 @@ class DrawingSurfaceView(
 
     private fun floodFillAt(seedX: Int, seedY: Int, tolerance: Int = 22): Boolean {
         if (canvasWidth * canvasHeight > MAX_FLOOD_FILL_PIXELS) return false
+        if (layers.size >= MAX_LAYERS) return false
         val activeLayer = currentLayer()
         if (activeLayer.locked) return false
 
