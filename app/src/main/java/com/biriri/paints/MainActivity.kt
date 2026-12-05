@@ -375,29 +375,28 @@ class MainActivity : Activity() {
         activeEditorDock = null
         activeColorPreview = null
         activeColorHex = null
+        toolRailExpanded = false
 
-        val root = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
+        val root = FrameLayout(this).apply {
             setBackgroundColor(bg)
-            setPadding(dp(8), dp(6), dp(8), dp(8))
+            clipChildren = false
+            clipToPadding = false
         }
+        studioRootFrame = root
 
-        root.addView(buildHeader(), LinearLayout.LayoutParams(-1, dp(45)))
-
-        val workspace = LinearLayout(this).apply {
-            orientation = LinearLayout.HORIZONTAL
-            gravity = Gravity.CENTER
-        }
-
+        // The drawing surface always fills the complete studio. All controls are overlays.
         val canvasFrame = FrameLayout(this).apply {
-            background = rounded(elevatedPanel, dp(11), divider, dp(1))
-            setPadding(dp(3), dp(3), dp(3), dp(3))
+            background = ColorDrawable(Color.TRANSPARENT)
         }
+        root.addView(canvasFrame, FrameLayout.LayoutParams(-1, -1))
+
         val surface = DrawingSurfaceView(this, paper, canvasWidth, canvasHeight).apply {
             brushSettings = currentBrushSettings()
             selectedTool = this@MainActivity.selectedTool
             onDocumentChanged = { refreshDocumentStatus() }
-            onViewportChanged = { value -> zoomLabel?.text = "${value}%" }
+            onViewportChanged = { zoom, angle ->
+                zoomLabel?.text = "${zoom}%  •  ${angle.toInt()}°"
+            }
             onColorPicked = { color ->
                 selectedColor = color
                 selectedTool = DrawingSurfaceView.Tool.BRUSH
@@ -405,7 +404,7 @@ class MainActivity : Activity() {
                 refreshToolButtons()
                 applyBrushSettings()
             }
-            contentDescription = "Tela de desenho. Use um dedo para desenhar e dois dedos para mover e ampliar."
+            contentDescription = "Tela de desenho. Use dois dedos para mover, ampliar e girar livremente."
         }
         drawingSurface = surface
         canvasFrame.addView(surface, FrameLayout.LayoutParams(-1, -1))
@@ -415,29 +414,55 @@ class MainActivity : Activity() {
             Toast.makeText(this, "Último projeto restaurado.", Toast.LENGTH_SHORT).show()
         }
 
-        workspace.addView(buildToolSelector(), LinearLayout.LayoutParams(dp(57), -1))
-        workspace.addView(canvasFrame, LinearLayout.LayoutParams(0, -1, 1f).apply {
-            leftMargin = dp(7)
-        })
-        root.addView(workspace, LinearLayout.LayoutParams(-1, 0, 1f).apply {
+        val header = buildHeader().apply {
+            background = rounded(Color.argb(218, 13, 9, 20), dp(13), Color.argb(105, 149, 101, 234), dp(1))
+            setPadding(dp(5), dp(2), dp(5), dp(2))
+            elevation = dp(8).toFloat()
+        }
+        root.addView(header, FrameLayout.LayoutParams(-1, dp(47), Gravity.TOP).apply {
+            leftMargin = dp(8)
             topMargin = dp(7)
-            bottomMargin = dp(7)
+            rightMargin = dp(60)
+        })
+
+        val rail = buildToolSelector().apply {
+            visibility = View.GONE
+            elevation = dp(12).toFloat()
+        }
+        toolSelectorContainer = rail
+        root.addView(rail, FrameLayout.LayoutParams(dp(62), -1, Gravity.END or Gravity.CENTER_VERTICAL).apply {
+            topMargin = dp(58)
+            bottomMargin = dp(64)
+            rightMargin = dp(8)
+        })
+
+        val railToggle = iconButton("☷", "Mostrar ferramentas") {
+            setToolRailExpanded(!toolRailExpanded)
+        }.apply {
+            elevation = dp(14).toFloat()
+            background = rounded(Color.argb(224, 13, 9, 20), dp(13), Color.argb(120, 149, 101, 234), dp(1))
+        }
+        toolRailToggle = railToggle
+        root.addView(railToggle, FrameLayout.LayoutParams(dp(43), dp(43), Gravity.END or Gravity.TOP).apply {
+            rightMargin = dp(8)
+            topMargin = dp(7)
         })
 
         val dock = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            background = rounded(panel, dp(13), divider, dp(1))
-            setPadding(dp(10), dp(6), dp(10), dp(9))
+            background = rounded(Color.argb(228, 13, 9, 20), dp(13), Color.argb(105, 149, 101, 234), dp(1))
+            setPadding(dp(10), dp(5), dp(10), dp(7))
             visibility = View.GONE
+            elevation = dp(12).toFloat()
         }
         val dockHeader = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
         }
         val dockTitle = text("PROPRIEDADES", 9f, muted, true, true)
-        dockHeader.addView(dockTitle, LinearLayout.LayoutParams(0, dp(31), 1f))
+        dockHeader.addView(dockTitle, LinearLayout.LayoutParams(0, dp(29), 1f))
         dockHeader.addView(iconButton("×", "Fechar painel") { hideEditorDock() },
-            LinearLayout.LayoutParams(dp(31), dp(31)))
+            LinearLayout.LayoutParams(dp(31), dp(29)))
         dock.addView(dockHeader)
         val dockBody = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
@@ -446,15 +471,33 @@ class MainActivity : Activity() {
         editorDockContainer = dock
         editorDockBody = dockBody
         editorDockTitle = dockTitle
-        root.addView(dock, LinearLayout.LayoutParams(-1, -2).apply {
-            bottomMargin = dp(6)
+        val dockWidth = minOf(dp(620), resources.displayMetrics.widthPixels - dp(28))
+        root.addView(dock, FrameLayout.LayoutParams(dockWidth, -2, Gravity.BOTTOM or Gravity.CENTER_HORIZONTAL).apply {
+            leftMargin = dp(12)
+            rightMargin = dp(12)
+            bottomMargin = dp(62)
         })
 
-        root.addView(buildBottomActionBar(), LinearLayout.LayoutParams(-1, dp(53)))
+        val bottomBar = buildBottomActionBar().apply {
+            elevation = dp(9).toFloat()
+        }
+        val bottomWidth = minOf(dp(520), resources.displayMetrics.widthPixels - dp(24))
+        root.addView(bottomBar, FrameLayout.LayoutParams(bottomWidth, dp(52), Gravity.BOTTOM or Gravity.CENTER_HORIZONTAL).apply {
+            bottomMargin = dp(7)
+        })
+
         refreshToolButtons()
         refreshPresetButtons()
         refreshDocumentStatus()
+        if (referenceImageFile.exists()) restoreReferenceWindow()
         return root
+    }
+
+    private fun setToolRailExpanded(expanded: Boolean) {
+        toolRailExpanded = expanded
+        toolSelectorContainer?.visibility = if (expanded) View.VISIBLE else View.GONE
+        toolRailToggle?.text = if (expanded) "×" else "☷"
+        toolRailToggle?.contentDescription = if (expanded) "Ocultar ferramentas" else "Mostrar ferramentas"
     }
 
     private fun buildHeader(): View {
