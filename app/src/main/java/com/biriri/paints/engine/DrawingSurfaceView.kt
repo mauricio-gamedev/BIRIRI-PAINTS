@@ -425,8 +425,9 @@ class DrawingSurfaceView(
         var fillBitmap: Bitmap? = null
 
         return try {
-            composite = Bitmap.createBitmap(canvasWidth, canvasHeight, Bitmap.Config.ARGB_8888)
-            val compositeCanvas = Canvas(composite)
+            val mergedBitmap = Bitmap.createBitmap(canvasWidth, canvasHeight, Bitmap.Config.ARGB_8888)
+            composite = mergedBitmap
+            val compositeCanvas = Canvas(mergedBitmap)
             compositeCanvas.drawColor(paperColorArgb)
             layers.forEach { layer ->
                 if (!layer.visible || layer.opacity <= 0f) return@forEach
@@ -441,8 +442,8 @@ class DrawingSurfaceView(
             }
 
             val pixels = IntArray(pixelCount)
-            composite.getPixels(pixels, 0, canvasWidth, 0, 0, canvasWidth, canvasHeight)
-            composite.recycle()
+            mergedBitmap.getPixels(pixels, 0, canvasWidth, 0, 0, canvasWidth, canvasHeight)
+            mergedBitmap.recycle()
             composite = null
 
             val seedIndex = y * canvasWidth + x
@@ -485,11 +486,12 @@ class DrawingSurfaceView(
                 }
             }
 
-            fillBitmap = Bitmap.createBitmap(canvasWidth, canvasHeight, Bitmap.Config.ARGB_8888)
-            fillBitmap.setPixels(pixels, 0, canvasWidth, 0, 0, canvasWidth, canvasHeight)
+            val resultBitmap = Bitmap.createBitmap(canvasWidth, canvasHeight, Bitmap.Config.ARGB_8888)
+            fillBitmap = resultBitmap
+            resultBitmap.setPixels(pixels, 0, canvasWidth, 0, 0, canvasWidth, canvasHeight)
             val encoded = ByteArrayOutputStream()
-            val compressed = fillBitmap.compress(Bitmap.CompressFormat.PNG, 100, encoded)
-            fillBitmap.recycle()
+            val compressed = resultBitmap.compress(Bitmap.CompressFormat.PNG, 100, encoded)
+            resultBitmap.recycle()
             fillBitmap = null
             if (!compressed) return false
 
