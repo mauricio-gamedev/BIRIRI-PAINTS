@@ -8,6 +8,8 @@ A portrait-first Android drawing studio with its own BIRIRI AMOLED visual identi
 - AMOLED black workspace, deep-purple panels, violet accents, and an immersive portrait layout.
 - Local project gallery: create, open, rename, delete, and keep separate projects on-device.
 - Canvas presets: portrait, square, story, and landscape.
+- Import photos as embedded raster layers; imported images remain inside the project.
+- Eyedropper samples visible merged colors.
 - Document-coordinate drawing with two-finger pinch zoom and pan.
 - Pen, Pencil, Marker, Brush, Eraser, Line, Rectangle, and Ellipse.
 - Brush size, opacity, stabilizer, pressure toggle, and custom hex colors.
@@ -20,7 +22,7 @@ A portrait-first Android drawing studio with its own BIRIRI AMOLED visual identi
 `docs/IBISPAINT_PRODUCT_RESEARCH.md` maps the principal ibisPaint workflows and separates implemented features from future work. BIRIRI does not copy ibisPaint branding, proprietary assets, brushes, materials, or UI artwork.
 
 Next milestones:
-- Image import, eyedropper, flood fill, selection and transform tools.
+- Flood fill, selection, and transform tools.
 - Smudge/blur, non-destructive filters, blend modes, clipping, and alpha lock.
 - Brush texture engine, custom brushes, materials, rulers, vector paths, and text tools.
 - Animation frames, onion skin, FPS preview, and export.
