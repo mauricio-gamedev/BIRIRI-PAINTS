@@ -130,7 +130,7 @@ BIRIRI adaptation:
 - Pen, pencil, and marker presets.
 - Brush size, opacity, stabilizer, and pressure toggle.
 - Brush, eraser, line, rectangle, and ellipse tools.
-- Layers with select, create, duplicate, delete, reorder, visibility, lock, opacity, and rename.
+- Layers with select, create, duplicate, delete, reorder, visibility, lock, opacity, rename, and Normal/Multiply/Screen/Add blend modes.
 - Raster cache per layer for committed strokes.
 - Versioned local binary project save/load for the document.
 - Automatic save when the Activity pauses.
@@ -140,6 +140,7 @@ BIRIRI adaptation:
 - Separate project gallery and multiple documents.
 - Flood fill and color sampling are not implemented yet; eyedropper sampling is implemented.
 - Image import is implemented as an embedded raster layer.
+- Eyedropper sampling reads the visible merged image.
 - Lasso/magic-wand selection and transform handles.
 - Smudge, blur, non-destructive filters, blend modes, clipping, alpha lock, and layer folders.
 - Brush texture engine, custom brush editor, imported materials, screen tones, and reference window.
