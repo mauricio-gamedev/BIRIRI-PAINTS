@@ -544,7 +544,9 @@ class DrawingSurfaceView(
         source: Bitmap,
         name: String = "Imagem",
         opacity: Float = 1f,
-        locked: Boolean = false
+        locked: Boolean = false,
+        selectAfterImport: Boolean = true,
+        insertBelowCurrent: Boolean = false
     ): Boolean {
         if (layers.size >= MAX_LAYERS || source.width <= 0 || source.height <= 0) return false
         return try {
@@ -577,9 +579,9 @@ class DrawingSurfaceView(
                 imageBytes = bytes
             )
             val index = layers.indexOfFirst { it.id == currentLayerId }.coerceAtLeast(0)
-            val insertAt = index + 1
+            val insertAt = if (insertBelowCurrent) index else index + 1
             layers.add(insertAt, layer)
-            currentLayerId = layer.id
+            if (selectAfterImport) currentLayerId = layer.id
             undoHistory.add(HistoryEntry.LayerAdded(layer, insertAt))
             redoHistory.clear()
             invalidate()
@@ -1006,7 +1008,7 @@ class DrawingSurfaceView(
             val deltaX = x - previous.x
             val deltaY = y - previous.y
             val elapsed = (timeMillis - previous.eventTimeMillis).coerceAtLeast(1L).toFloat()
-            val speed = hypot(deltaX, deltaY) / elapsed
+            val speed = hypot(deltaX, deltaY) * documentScale() / elapsed
             val fastAmount = (speed / 2.5f).coerceIn(0f, 1f)
             val constantCorrection = (settings.stabilizer / 100f) * 0.52f
             val speedCorrection = (settings.fastStrokeCorrection / 100f) * 0.34f * fastAmount
