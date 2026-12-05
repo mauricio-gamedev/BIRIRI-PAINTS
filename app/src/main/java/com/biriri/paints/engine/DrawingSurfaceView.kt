@@ -157,22 +157,24 @@ class DrawingSurfaceView(
             if (!layer.visible || layer.opacity <= 0f) return@forEach
             layerPaint.alpha = (layer.opacity * 255f).toInt().coerceIn(0, 255)
             val bitmap = layerBitmap(layer)
-            canvas.drawBitmap(
-                bitmap,
-                null,
-                RectF(0f, 0f, canvasWidth.toFloat(), canvasHeight.toFloat()),
-                layerPaint
+            val targetBounds = RectF(
+                0f, 0f, canvasWidth.toFloat(), canvasHeight.toFloat()
             )
-            if (layer.id == currentLayerId) {
-                val points = activePoints
-                val settings = activeSettings
-                val tool = activeTool
-                if (points != null && settings != null && tool != null) {
-                    drawStroke(
-                        canvas,
-                        InkStroke(points, settings.copy(opacity = settings.opacity * layer.opacity), tool)
-                    )
-                }
+            val points = if (layer.id == currentLayerId) activePoints else null
+            val settings = if (layer.id == currentLayerId) activeSettings else null
+            val tool = if (layer.id == currentLayerId) activeTool else null
+            if (points != null && settings != null && tool != null) {
+                // Preview the active stroke inside the current layer's composite.
+                // CLEAR erasing must remove only this layer, never the page or workspace.
+                val saveLayer = canvas.saveLayer(
+                    targetBounds.left, targetBounds.top,
+                    targetBounds.right, targetBounds.bottom, layerPaint
+                )
+                canvas.drawBitmap(bitmap, null, targetBounds, null)
+                drawStroke(canvas, InkStroke(points, settings, tool))
+                canvas.restoreToCount(saveLayer)
+            } else {
+                canvas.drawBitmap(bitmap, null, targetBounds, layerPaint)
             }
         }
         canvas.restore()
