@@ -5,6 +5,7 @@ import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.graphics.Canvas
 import android.graphics.DashPathEffect
+import android.graphics.Matrix
 import android.graphics.Paint
 import android.graphics.PorterDuffColorFilter
 import android.graphics.Path
@@ -221,9 +222,6 @@ class DrawingSurfaceView(
                 return@forEach
             }
             configureLayerPaint(layer)
-            val targetBounds = RectF(
-                0f, 0f, canvasWidth.toFloat(), canvasHeight.toFloat()
-            )
             val points = if (layer.id == currentLayerId) activePoints else null
             val settings = if (layer.id == currentLayerId) activeSettings else null
             val tool = if (layer.id == currentLayerId) activeTool else null
@@ -1089,6 +1087,125 @@ class DrawingSurfaceView(
         layer.cachedBitmap = bitmap
         layer.cacheDirty = false
         return bitmap
+    }
+
+    private fun drawSelectionMarchingAnts(canvas: Canvas, layer: DrawingLayer) {
+        val path = selectionOutlinePath(layer)
+        if (path.isEmpty) return
+
+        val scale = documentScale().coerceAtLeast(0.0001f)
+        val dash = dp(7f) / scale
+        val gap = dp(5f) / scale
+        val phase = ((SystemClock.uptimeMillis() / 28f) % (dash + gap)) / scale
+        val strokeWidth = dp(1.2f) / scale
+
+        val blackPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = android.graphics.Color.BLACK
+            style = Paint.Style.STROKE
+            this.strokeWidth = strokeWidth
+            pathEffect = DashPathEffect(floatArrayOf(dash, gap), phase)
+        }
+        val whitePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = android.graphics.Color.WHITE
+            style = Paint.Style.STROKE
+            this.strokeWidth = strokeWidth
+            pathEffect = DashPathEffect(floatArrayOf(dash, gap), phase + dash)
+        }
+        canvas.drawPath(path, blackPaint)
+        canvas.drawPath(path, whitePaint)
+        postInvalidateOnAnimation()
+    }
+
+    /**
+     * Builds a low-memory marching-ants outline from the alpha mask stored in
+     * the Selection Layer. Horizontal and vertical boundary runs stay connected
+     * so the dash pattern remains visible at every zoom level.
+     */
+    private fun selectionOutlinePath(layer: DrawingLayer): Path {
+        val cached = selectionOutlineCache
+        if (!selectionOutlineDirty && cached != null) return cached
+
+        val source = layerBitmap(layer)
+        val sampleStep = 4
+        val sampleWidth = max(1, (canvasWidth + sampleStep - 1) / sampleStep)
+        val sampleHeight = max(1, (canvasHeight + sampleStep - 1) / sampleStep)
+        val preview = if (source.width == sampleWidth && source.height == sampleHeight) {
+            source
+        } else {
+            Bitmap.createScaledBitmap(source, sampleWidth, sampleHeight, false)
+        }
+        val pixels = IntArray(sampleWidth * sampleHeight)
+        preview.getPixels(pixels, 0, sampleWidth, 0, 0, sampleWidth, sampleHeight)
+
+        fun selected(x: Int, y: Int): Boolean {
+            if (x !in 0 until sampleWidth || y !in 0 until sampleHeight) return false
+            return android.graphics.Color.alpha(pixels[y * sampleWidth + x]) >= 24
+        }
+
+        val path = Path()
+        // Top and bottom edges: combine contiguous pixels into long segments.
+        for (y in 0 until sampleHeight) {
+            var x = 0
+            while (x < sampleWidth) {
+                if (selected(x, y) && !selected(x, y - 1)) {
+                    val start = x
+                    x++
+                    while (x < sampleWidth && selected(x, y) && !selected(x, y - 1)) x++
+                    path.moveTo(start.toFloat(), y.toFloat())
+                    path.lineTo(x.toFloat(), y.toFloat())
+                } else {
+                    x++
+                }
+            }
+            x = 0
+            while (x < sampleWidth) {
+                if (selected(x, y) && !selected(x, y + 1)) {
+                    val start = x
+                    x++
+                    while (x < sampleWidth && selected(x, y) && !selected(x, y + 1)) x++
+                    path.moveTo(start.toFloat(), (y + 1).toFloat())
+                    path.lineTo(x.toFloat(), (y + 1).toFloat())
+                } else {
+                    x++
+                }
+            }
+        }
+        // Left and right edges: combine vertical runs.
+        for (x in 0 until sampleWidth) {
+            var y = 0
+            while (y < sampleHeight) {
+                if (selected(x, y) && !selected(x - 1, y)) {
+                    val start = y
+                    y++
+                    while (y < sampleHeight && selected(x, y) && !selected(x - 1, y)) y++
+                    path.moveTo(x.toFloat(), start.toFloat())
+                    path.lineTo(x.toFloat(), y.toFloat())
+                } else {
+                    y++
+                }
+            }
+            y = 0
+            while (y < sampleHeight) {
+                if (selected(x, y) && !selected(x + 1, y)) {
+                    val start = y
+                    y++
+                    while (y < sampleHeight && selected(x, y) && !selected(x + 1, y)) y++
+                    path.moveTo((x + 1).toFloat(), start.toFloat())
+                    path.lineTo((x + 1).toFloat(), y.toFloat())
+                } else {
+                    y++
+                }
+            }
+        }
+
+        val scaleMatrix = Matrix().apply {
+            setScale(canvasWidth.toFloat() / sampleWidth, canvasHeight.toFloat() / sampleHeight)
+        }
+        path.transform(scaleMatrix)
+        if (preview !== source && !preview.isRecycled) preview.recycle()
+        selectionOutlineCache = path
+        selectionOutlineDirty = false
+        return path
     }
 
     private fun notifyDocumentChanged() {
