@@ -22,13 +22,14 @@ Rebuild the drawing application as a full mobile creative studio inspired by the
 - Local project gallery: create, open, rename, delete, and timestamp local projects.
 - New-canvas presets: portrait 1800×2400, square 1800×1800, story 1080×1920, landscape 2400×1600.
 - Image import from Android's document picker into a separate embedded raster layer (stored inside the .bpaint file).
+- Eyedropper sampling from the visible merged canvas; it returns directly to the brush.
 - Eyedropper samples the visible merged canvas and returns to the brush tool.
 - Canvas dimensions are stored in the project file and detected when reopening.
 - Document-coordinate drawing with two-finger pinch zoom and pan.
 - Pen, Pencil, and Marker brush presets.
 - Brush size, opacity, stabilizer, pressure toggle, and custom hex colors.
 - Brush, Eraser, Line, Rectangle, and Ellipse tools.
-- Editable raster stroke layers: create, select, duplicate, delete, reorder, rename, visibility, lock, and opacity.
+- Editable raster stroke layers: create, select, duplicate, delete, reorder, rename, visibility, lock, opacity, and Normal/Multiply/Screen/Add blending.
 - Per-layer raster bitmap cache to avoid replaying all points on every redraw.
 - Versioned local binary project save/load and Activity-pause autosave.
 - PNG export through Android's document picker.
