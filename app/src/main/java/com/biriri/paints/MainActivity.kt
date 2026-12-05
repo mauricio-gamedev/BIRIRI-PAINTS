@@ -172,8 +172,14 @@ class MainActivity : Activity() {
         if ((requestCode == REQUEST_EXPORT || requestCode == REQUEST_LAYER_EXPORT) &&
             resultCode == Activity.RESULT_OK
         ) {
-            val uri = data?.data ?: return
             val bitmap = pendingExportBitmap ?: return
+            val uri = data?.data
+            if (uri == null) {
+                if (!bitmap.isRecycled) bitmap.recycle()
+                pendingExportBitmap = null
+                Toast.makeText(this, "O destino de exportação não retornou um arquivo.", Toast.LENGTH_LONG).show()
+                return
+            }
             try {
                 val output = contentResolver.openOutputStream(uri, "w")
                     ?: throw IOException("O destino escolhido não permite gravação.")
