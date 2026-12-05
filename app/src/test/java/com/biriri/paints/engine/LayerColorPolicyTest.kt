@@ -5,7 +5,7 @@ import org.junit.Test
 
 class LayerColorPolicyTest {
     @Test
-    fun sketchLayerAlwaysUsesTheFixedBlue() {
+    fun selectionLayerStoresAnOpaqueMonochromeMaskRegardlessOfSelectedColor() {
         val selectedColors = listOf(
             0xFFFF0000.toInt(),
             0xFF00FF00.toInt(),
@@ -16,8 +16,8 @@ class LayerColorPolicyTest {
 
         selectedColors.forEach { selected ->
             assertEquals(
-                0xFF2979FF.toInt(),
-                LayerColorPolicy.resolveColor(selected, isSketchLayer = true)
+                LayerColorPolicy.SELECTION_MASK_WHITE,
+                LayerColorPolicy.resolveColor(selected, isSelectionLayer = true)
             )
         }
     }
@@ -33,7 +33,7 @@ class LayerColorPolicyTest {
         selectedColors.forEach { selected ->
             assertEquals(
                 selected,
-                LayerColorPolicy.resolveColor(selected, isSketchLayer = false)
+                LayerColorPolicy.resolveColor(selected, isSelectionLayer = false)
             )
         }
     }
