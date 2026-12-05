@@ -578,7 +578,7 @@ class DrawingSurfaceView(
         var nextX = x
         var nextY = y
         if (previous != null) {
-            val smoothing = (brushSettings.stabilizer / 100f) * 0.82f
+            val smoothing = ((activeSettings?.stabilizer ?: brushSettings.stabilizer) / 100f) * 0.82f
             nextX = previous.x + (x - previous.x) * (1f - smoothing)
             nextY = previous.y + (y - previous.y) * (1f - smoothing)
             val dx = nextX - previous.x
