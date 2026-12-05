@@ -921,7 +921,7 @@ class MainActivity : Activity() {
             setText("Meu desenho")
             setTextColor(primaryText)
             hint = "Nome do projeto"
-            singleLine = true
+            setSingleLine(true)
         }
         content.addView(edit)
         content.addView(text("FORMATO DO CANVAS", 8f, muted, true, true).apply {
