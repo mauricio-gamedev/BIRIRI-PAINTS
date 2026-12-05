@@ -96,6 +96,7 @@ class MainActivity : Activity() {
         window.setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_ADJUST_NOTHING)
         projectName = getSharedPreferences("biriri-settings", MODE_PRIVATE)
             .getString("last-project", "Meu desenho") ?: "Meu desenho"
+        migrateLegacyProject()
         setContentView(buildGallery())
         hideSystemBars()
     }
@@ -1064,6 +1065,31 @@ class MainActivity : Activity() {
             .setMessage(message)
             .setPositiveButton("Fechar", null)
             .show()
+    }
+
+    private fun migrateLegacyProject() {
+        val legacyFile = File(filesDir, "workspace/last-project.bpaint")
+        if (!legacyFile.exists()) return
+
+        projectsDirectory.mkdirs()
+        val preferredTarget = File(
+            projectsDirectory,
+            safeProjectFileName(projectName) + ".bpaint"
+        )
+        val target = if (preferredTarget.exists()) {
+            File(
+                projectsDirectory,
+                safeProjectFileName(uniqueProjectName("${projectName} importado")) + ".bpaint"
+            )
+        } else {
+            preferredTarget
+        }
+
+        if (legacyFile.renameTo(target)) {
+            projectName = target.nameWithoutExtension.replace('_', ' ')
+            getSharedPreferences("biriri-settings", MODE_PRIVATE).edit()
+                .putString("last-project", projectName).apply()
+        }
     }
 
     private fun uniqueProjectName(requested: String, currentFile: File? = null): String {
