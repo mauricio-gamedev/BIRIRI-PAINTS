@@ -49,3 +49,11 @@ Open the project in Android Studio with JDK 17 and Android SDK 36. GitHub Action
 - Target SDK: 36
 - App architecture: native Android UI; no Compose runtime in the startup path.
 - See AGENTS.md, docs/SESSION_CHECKPOINT.md, docs/THEME_ASSETS.md, and docs/IBISPAINT_PRODUCT_RESEARCH.md.
+
+
+## 0.6.1 hotfix
+- Restores portrait orientation; landscape was not an approved user requirement.
+- Replaces the 256px launcher image with a 480px crop made directly from the supplied screenshot, removing screenshot UI while preserving the drawing.
+- Gallery imports now stage the selected content URI to a temporary file once before decoding, instead of opening the provider stream twice. Import size is capped at 80 MB and errors identify image import separately from export.
+- PNG export now falls back to Android's document picker if MediaStore cannot create or publish the image.
+- Image import adds a one-tap manual tracing setup: locked image base at the bottom, transparent Contorno layer at the top, and Cores layer between them.
