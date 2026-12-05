@@ -369,7 +369,7 @@ class MainActivity : Activity() {
             brushSettings = currentBrushSettings()
             selectedTool = this@MainActivity.selectedTool
             onDocumentChanged = { refreshDocumentStatus() }
-            onViewportChanged = { value -> zoomLabel?.text = "\${value}%" }
+            onViewportChanged = { value -> zoomLabel?.text = "${value}%" }
             onColorPicked = { color ->
                 selectedColor = color
                 selectedTool = DrawingSurfaceView.Tool.BRUSH
@@ -560,7 +560,7 @@ class MainActivity : Activity() {
 
         val opacityRow = buildSliderRow("OPACIDADE", "100%", 5, 100, (brushOpacity * 100).toInt()) { value ->
             brushOpacity = value / 100f
-            opacityValue?.text = "\${(brushOpacity * 100).toInt()}%"
+            opacityValue?.text = "${(brushOpacity * 100).toInt()}%"
             applyBrushSettings()
         }
         opacityValue = opacityRow.second
