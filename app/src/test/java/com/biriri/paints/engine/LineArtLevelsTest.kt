@@ -19,6 +19,13 @@ class LineArtLevelsTest {
     }
 
     @Test
+    fun narrowBlackAndWhiteRangeDoesNotCrash() {
+        val levels = LineArtLevels(blackPoint = 254, whitePoint = 255, midpoint = 0)
+        assert(levels.alphaForLuminance(254) in 0..255)
+        assertEquals(0, levels.alphaForLuminance(255))
+    }
+
+    @Test
     fun outputAlphaAlwaysStaysWithinByteRange() {
         val levels = LineArtLevels()
         for (luminance in -10..265) {
