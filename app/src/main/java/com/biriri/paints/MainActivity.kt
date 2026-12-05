@@ -481,7 +481,7 @@ class MainActivity : Activity() {
         val bottomBar = buildBottomActionBar().apply {
             elevation = dp(9).toFloat()
         }
-        val bottomWidth = minOf(dp(520), resources.displayMetrics.widthPixels - dp(24))
+        val bottomWidth = minOf(dp(600), resources.displayMetrics.widthPixels - dp(24))
         root.addView(bottomBar, FrameLayout.LayoutParams(bottomWidth, dp(52), Gravity.BOTTOM or Gravity.CENTER_HORIZONTAL).apply {
             bottomMargin = dp(7)
         })
@@ -772,6 +772,8 @@ class MainActivity : Activity() {
         bar.addView(bottomAction("▧", "Importar") { startImageImport() },
             LinearLayout.LayoutParams(0, -1, 1f))
         bar.addView(bottomAction("↓", "Salvar") { saveProject(silent = false) },
+            LinearLayout.LayoutParams(0, -1, 1f))
+        bar.addView(bottomAction("◎", "Referência") { toggleReferenceWindow() },
             LinearLayout.LayoutParams(0, -1, 1f))
         bar.addView(bottomAction("⇧", "Exportar") { beginPngExport() },
             LinearLayout.LayoutParams(0, -1, 1f))
@@ -1978,7 +1980,7 @@ class MainActivity : Activity() {
             }
             root.addView(panel, layout)
             referenceWindow = panel
-            Toast.makeText(this, "Referência aberta. Arraste pela barra superior e redimensione pelo canto inferior.", Toast.LENGTH_LONG).show()
+            if (persist) Toast.makeText(this, "Referência aberta. Arraste pela barra superior e redimensione pelo canto inferior.", Toast.LENGTH_LONG).show()
         } catch (error: Exception) {
             if (!bitmap.isRecycled) bitmap.recycle()
             referenceBitmap = null
