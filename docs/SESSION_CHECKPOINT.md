@@ -30,7 +30,7 @@ Rebuild the drawing application as a full mobile creative studio inspired by the
 - Canvas dimensions are stored in the project file and detected when reopening.
 - Document-coordinate drawing with two-finger pinch zoom and pan.
 - Pen, Pencil, and Marker brush presets.
-- Brush size, opacity, stabilizer, pressure toggle, and custom hex colors.
+- Brush size, opacity, stabilizer, pressure toggle, and a color selector with HSB, alpha, and HEX controls.
 - Brush, Eraser, Line, Rectangle, Ellipse, Eyedropper, and contiguous Fill tools.
 - Editable raster stroke layers: create, select, duplicate, delete, reorder, rename, visibility, lock, opacity, and Normal/Multiply/Screen/Add blending.
 - Per-layer raster bitmap cache to avoid replaying all points on every redraw.
