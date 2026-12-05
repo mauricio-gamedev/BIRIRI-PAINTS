@@ -1234,6 +1234,10 @@ class MainActivity : Activity() {
                         Toast.makeText(this, "Não foi possível renomear o arquivo do projeto.", Toast.LENGTH_LONG).show()
                         return@setPositiveButton
                     }
+                    val oldThumbnail = projectThumbnailFile(oldFile.nameWithoutExtension)
+                    if (oldThumbnail.exists()) {
+                        oldThumbnail.renameTo(projectThumbnailFile(newFile.nameWithoutExtension))
+                    }
                 }
                 getSharedPreferences("biriri-settings", MODE_PRIVATE).edit()
                     .putString("last-project", projectName).apply()
