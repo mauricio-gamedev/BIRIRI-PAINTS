@@ -138,7 +138,7 @@ BIRIRI adaptation:
 
 ### Not yet implemented
 - Separate project gallery and multiple documents.
-- Flood fill and color sampling are not implemented yet; eyedropper sampling is implemented.
+- Contiguous flood fill and merged-canvas eyedropper sampling are implemented.
 - Image import is implemented as an embedded raster layer.
 - Eyedropper sampling reads the visible merged image.
 - Lasso/magic-wand selection and transform handles.
