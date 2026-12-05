@@ -42,7 +42,8 @@ class DrawingSurfaceView(
         LINE,
         RECTANGLE,
         ELLIPSE,
-        EYEDROPPER
+        EYEDROPPER,
+        FILL
     }
 
     data class LayerInfo(
@@ -202,6 +203,13 @@ class DrawingSurfaceView(
                 if (selectedTool == Tool.EYEDROPPER) {
                     toDocumentPoint(event.x, event.y)?.let { point ->
                         onColorPicked?.invoke(sampleColorAt(point.first, point.second))
+                    }
+                    performClick()
+                    return true
+                }
+                if (selectedTool == Tool.FILL) {
+                    toDocumentPoint(event.x, event.y)?.let { point ->
+                        floodFillAt(point.first.toInt(), point.second.toInt())
                     }
                     performClick()
                     return true
@@ -402,6 +410,119 @@ class DrawingSurfaceView(
         redoHistory.clear()
         invalidate()
         notifyDocumentChanged()
+    }
+
+    private fun floodFillAt(seedX: Int, seedY: Int, tolerance: Int = 22): Boolean {
+        if (canvasWidth * canvasHeight > MAX_FLOOD_FILL_PIXELS) return false
+        val activeLayer = currentLayer()
+        if (activeLayer.locked) return false
+
+        val x = seedX.coerceIn(0, canvasWidth - 1)
+        val y = seedY.coerceIn(0, canvasHeight - 1)
+        val pixelCount = canvasWidth * canvasHeight
+        var composite: Bitmap? = null
+        var fillBitmap: Bitmap? = null
+
+        return try {
+            composite = Bitmap.createBitmap(canvasWidth, canvasHeight, Bitmap.Config.ARGB_8888)
+            val compositeCanvas = Canvas(composite)
+            compositeCanvas.drawColor(paperColorArgb)
+            layers.forEach { layer ->
+                if (!layer.visible || layer.opacity <= 0f) return@forEach
+                configureLayerPaint(layer)
+                compositeCanvas.drawBitmap(
+                    layerBitmap(layer),
+                    0f,
+                    0f,
+                    layerPaint
+                )
+                layerPaint.xfermode = null
+            }
+
+            val pixels = IntArray(pixelCount)
+            composite.getPixels(pixels, 0, canvasWidth, 0, 0, canvasWidth, canvasHeight)
+            composite.recycle()
+            composite = null
+
+            val seedIndex = y * canvasWidth + x
+            val target = pixels[seedIndex]
+            val fillColor = brushSettings.colorArgb
+            if (isColorSimilar(target, fillColor, 5)) return false
+
+            // 0 = unseen, 1 = inside region, 2 = tested and outside.
+            val visited = ByteArray(pixelCount)
+            val queue = IntArray(pixelCount)
+            var readIndex = 0
+            var writeIndex = 0
+            visited[seedIndex] = 1
+            queue[writeIndex++] = seedIndex
+
+            while (readIndex < writeIndex) {
+                val index = queue[readIndex++]
+                val pixelX = index % canvasWidth
+                val pixelY = index / canvasWidth
+                pixels[index] = fillColor
+
+                fun consider(nextIndex: Int) {
+                    if (visited[nextIndex].toInt() != 0) return
+                    visited[nextIndex] = 2
+                    if (isColorSimilar(pixels[nextIndex], target, tolerance)) {
+                        visited[nextIndex] = 1
+                        queue[writeIndex++] = nextIndex
+                    }
+                }
+
+                if (pixelX > 0) consider(index - 1)
+                if (pixelX < canvasWidth - 1) consider(index + 1)
+                if (pixelY > 0) consider(index - canvasWidth)
+                if (pixelY < canvasHeight - 1) consider(index + canvasWidth)
+            }
+
+            for (index in pixels.indices) {
+                if (visited[index].toInt() != 1) {
+                    pixels[index] = android.graphics.Color.TRANSPARENT
+                }
+            }
+
+            fillBitmap = Bitmap.createBitmap(canvasWidth, canvasHeight, Bitmap.Config.ARGB_8888)
+            fillBitmap.setPixels(pixels, 0, canvasWidth, 0, 0, canvasWidth, canvasHeight)
+            val encoded = ByteArrayOutputStream()
+            val compressed = fillBitmap.compress(Bitmap.CompressFormat.PNG, 100, encoded)
+            fillBitmap.recycle()
+            fillBitmap = null
+            if (!compressed) return false
+
+            val imageData = encoded.toByteArray()
+            if (imageData.isEmpty() || imageData.size > MAX_IMAGE_BYTES) return false
+
+            val fillLayer = DrawingLayer(
+                id = nextLayerId++,
+                name = "Preenchimento ${layers.count { it.name.startsWith("Preenchimento") } + 1}",
+                imageBytes = imageData
+            )
+            // Insert below the active line/art layer so its contours remain visible.
+            val insertAt = layers.indexOf(activeLayer).coerceAtLeast(0)
+            layers.add(insertAt, fillLayer)
+            undoHistory.add(HistoryEntry.LayerAdded(fillLayer, insertAt))
+            redoHistory.clear()
+            invalidate()
+            notifyDocumentChanged()
+            true
+        } catch (_: Exception) {
+            false
+        } finally {
+            composite?.recycle()
+            fillBitmap?.recycle()
+        }
+    }
+
+    private fun isColorSimilar(first: Int, second: Int, tolerance: Int): Boolean {
+        val redDifference = kotlin.math.abs(android.graphics.Color.red(first) - android.graphics.Color.red(second))
+        val greenDifference = kotlin.math.abs(android.graphics.Color.green(first) - android.graphics.Color.green(second))
+        val blueDifference = kotlin.math.abs(android.graphics.Color.blue(first) - android.graphics.Color.blue(second))
+        return redDifference <= tolerance &&
+            greenDifference <= tolerance &&
+            blueDifference <= tolerance
     }
 
     fun importBitmapAsLayer(source: Bitmap, name: String = "Imagem"): Boolean {
@@ -950,6 +1071,7 @@ class DrawingSurfaceView(
         private const val FILE_VERSION = 3
         private const val MAX_LAYERS = 8
         private const val MAX_IMAGE_BYTES = 25 * 1024 * 1024
+        private const val MAX_FLOOD_FILL_PIXELS = 6_000_000
         private const val MAX_STROKES_PER_LAYER = 50_000
         private const val MAX_POINTS_PER_STROKE = 250_000
     }
