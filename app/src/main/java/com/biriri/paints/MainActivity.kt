@@ -1001,7 +1001,7 @@ class MainActivity : Activity() {
             orientation = LinearLayout.VERTICAL
             setPadding(dp(14), dp(10), dp(14), dp(8))
             background = GradientDrawable().apply {
-                setColor(panel)
+                setColor(Color.argb(232, 13, 9, 20))
                 cornerRadius = dp(16).toFloat()
             }
         }
@@ -1046,7 +1046,7 @@ class MainActivity : Activity() {
                 orientation = LinearLayout.HORIZONTAL
                 gravity = Gravity.CENTER_VERTICAL
                 background = rounded(
-                    if (layer.isCurrent) selectedPanel else elevatedPanel,
+                    if (layer.isCurrent) Color.argb(224, 42, 27, 62) else Color.argb(110, 22, 16, 32),
                     dp(10),
                     if (layer.isCurrent) accent else divider,
                     if (layer.isCurrent) dp(1) else 1
@@ -1147,7 +1147,7 @@ class MainActivity : Activity() {
             })
         }
         scroll.addView(stack)
-        content.addView(scroll, LinearLayout.LayoutParams(-1, dp(326)))
+        content.addView(scroll, LinearLayout.LayoutParams(-1, dp(214)))
 
         val current = surface.layerInfo().firstOrNull { it.isCurrent }
         content.addView(text("OPACIDADE DA CAMADA ATIVA", 8f, muted, true, true).apply {
@@ -1227,10 +1227,17 @@ class MainActivity : Activity() {
             }
         }
         dialog.show()
-        dialog.window?.setLayout(
-            (resources.displayMetrics.widthPixels * 0.94f).toInt(),
-            ViewGroup.LayoutParams.WRAP_CONTENT
-        )
+        dialog.window?.let { window ->
+            window.setBackgroundDrawable(ColorDrawable(Color.TRANSPARENT))
+            window.addFlags(WindowManager.LayoutParams.FLAG_DIM_BEHIND)
+            val attributes = window.attributes
+            attributes.gravity = Gravity.END or Gravity.CENTER_VERTICAL
+            attributes.dimAmount = 0.12f
+            attributes.x = dp(8)
+            window.attributes = attributes
+            val panelHeight = (resources.displayMetrics.heightPixels - dp(26)).coerceAtLeast(dp(270))
+            window.setLayout(dp(348), panelHeight)
+        }
     }
 
     private fun showLayerActionsDialog(layerId: Int) {
