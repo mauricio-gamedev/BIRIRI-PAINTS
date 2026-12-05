@@ -29,7 +29,7 @@ class MainActivity : Activity() {
     private val divider = Color.rgb(48, 35, 63)
     private val accent = Color.rgb(149, 101, 234)
     private val accentBright = Color.rgb(197, 168, 255)
-    private val text = Color.rgb(244, 239, 250)
+    private val primaryTextColor = Color.rgb(244, 239, 250)
     private val muted = Color.rgb(155, 144, 168)
     private val paper = Color.rgb(255, 253, 255)
 
@@ -147,7 +147,7 @@ class MainActivity : Activity() {
             gravity = Gravity.CENTER_VERTICAL
             setPadding(dp(9), 0, 0, 0)
         }
-        titleColumn.addView(label("BIRIRI PAINTS", 12f, text, true, true))
+        titleColumn.addView(label("BIRIRI PAINTS", 12f, primaryTextColor, true, true))
         titleColumn.addView(label("DRAW STUDIO", 8f, muted, false, false))
         row.addView(titleColumn, LinearLayout.LayoutParams(0, dp(40), 1f))
         row.addView(actionButton("DESFAZER") { drawingSurface?.undo() })
@@ -191,7 +191,7 @@ class MainActivity : Activity() {
         }
         sizeRow.addView(label("ESPESSURA", 9f, muted, true, true))
         sizeRow.addView(Space(this), LinearLayout.LayoutParams(0, 1, 1f))
-        sizeValue = label("${brushSize.toInt()} dp", 11f, text, true, false)
+        sizeValue = label("${brushSize.toInt()} dp", 11f, primaryTextColor, true, false)
         sizeRow.addView(sizeValue)
         panelView.addView(sizeRow)
 
@@ -217,7 +217,7 @@ class MainActivity : Activity() {
         }
         opacityRow.addView(label("OPACIDADE", 9f, muted, true, true))
         opacityRow.addView(Space(this), LinearLayout.LayoutParams(0, 1, 1f))
-        opacityValue = label("100%", 11f, text, true, false)
+        opacityValue = label("100%", 11f, primaryTextColor, true, false)
         opacityRow.addView(opacityValue)
         panelView.addView(opacityRow, LinearLayout.LayoutParams(-1, dp(20)).apply {
             topMargin = dp(2)
@@ -261,7 +261,7 @@ class MainActivity : Activity() {
         }
         val pressureText = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            addView(label("PRESSÃO", 10f, text, true, false))
+            addView(label("PRESSÃO", 10f, primaryTextColor, true, false))
             addView(label("Variação com caneta compatível", 8f, muted, false, false))
         }
         pressureRow.addView(pressureText, LinearLayout.LayoutParams(0, dp(34), 1f))
@@ -323,7 +323,7 @@ class MainActivity : Activity() {
             textSize = 10f
             typeface = Typeface.DEFAULT_BOLD
             gravity = Gravity.CENTER
-            setTextColor(if (isSelected) accentBright else text)
+            setTextColor(if (isSelected) accentBright else primaryTextColor)
             background = rounded(
                 if (isSelected) selectedPanel else panel,
                 dp(10),
@@ -378,7 +378,7 @@ class MainActivity : Activity() {
     private fun refreshToolChips() {
         val brushSelected = selectedTool == DrawingSurfaceView.Tool.BRUSH
         brushChip?.apply {
-            setTextColor(if (brushSelected) accentBright else text)
+            setTextColor(if (brushSelected) accentBright else primaryTextColor)
             background = rounded(
                 if (brushSelected) selectedPanel else panel,
                 dp(10),
@@ -388,7 +388,7 @@ class MainActivity : Activity() {
         }
         eraserChip?.apply {
             val selected = selectedTool == DrawingSurfaceView.Tool.ERASER
-            setTextColor(if (selected) accentBright else text)
+            setTextColor(if (selected) accentBright else primaryTextColor)
             background = rounded(
                 if (selected) selectedPanel else panel,
                 dp(10),
