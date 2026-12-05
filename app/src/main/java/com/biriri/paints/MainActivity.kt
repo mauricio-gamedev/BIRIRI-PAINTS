@@ -183,7 +183,12 @@ class MainActivity : Activity() {
         if ((requestCode == REQUEST_EXPORT || requestCode == REQUEST_LAYER_EXPORT) &&
             resultCode == Activity.RESULT_OK
         ) {
-            val bitmap = pendingExportBitmap ?: return
+            val bitmap = pendingExportBitmap
+            if (bitmap == null || bitmap.isRecycled) {
+                pendingExportBitmap = null
+                Toast.makeText(this, "A imagem de exportação não está mais disponível na memória. Gere o PNG novamente.", Toast.LENGTH_LONG).show()
+                return
+            }
             val uri = data?.data
             if (uri == null) {
                 if (!bitmap.isRecycled) bitmap.recycle()
@@ -2184,7 +2189,10 @@ class MainActivity : Activity() {
     }
 
     private fun beginPngExport() {
-        val surface = drawingSurface ?: return
+        val surface = drawingSurface ?: run {
+            Toast.makeText(this, "Abra um desenho antes de exportar.", Toast.LENGTH_SHORT).show()
+            return
+        }
         saveProject(silent = true)
         val bitmap = try {
             surface.exportBitmap()
@@ -2216,11 +2224,6 @@ class MainActivity : Activity() {
         exportPngBitmap(bitmap, "${project}_$safeName.png", REQUEST_LAYER_EXPORT)
     }
 
-    /**
-     * Android 10+ can save directly into Pictures through MediaStore.
-     * This avoids depending on the user's Documents provider for ordinary exports.
-     * Older Android versions keep the Storage Access Framework fallback.
-     */
     private fun exportPngBitmap(bitmap: Bitmap, fileName: String, fallbackRequestCode: Int) {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
             var destination: Uri? = null
@@ -2243,48 +2246,64 @@ class MainActivity : Activity() {
                 val output = contentResolver.openOutputStream(targetUri, "w")
                     ?: throw IOException("O Android não abriu o arquivo para gravação.")
                 output.use { stream ->
-                    val encoded = bitmap.compress(Bitmap.CompressFormat.PNG, 100, stream)
-                    if (!encoded) throw IOException("O codificador PNG não conseguiu gravar a imagem.")
+                    if (!bitmap.compress(Bitmap.CompressFormat.PNG, 100, stream)) {
+                        throw IOException("O codificador PNG não conseguiu gravar a imagem.")
+                    }
                     stream.flush()
                 }
 
                 val publish = ContentValues().apply {
                     put(MediaStore.MediaColumns.IS_PENDING, 0)
                 }
-                contentResolver.update(targetUri, publish, null, null)
+                val updatedRows = contentResolver.update(targetUri, publish, null, null)
+                if (updatedRows <= 0) throw IOException("A imagem foi gravada, mas não pôde ser publicada na galeria.")
+
+                if (!bitmap.isRecycled) bitmap.recycle()
                 Toast.makeText(
                     this,
                     "Imagem exportada para Pictures/BIRIRI PAINTS.",
                     Toast.LENGTH_LONG
                 ).show()
+                return
+            } catch (error: OutOfMemoryError) {
+                destination?.let { runCatching { contentResolver.delete(it, null, null) } }
+                if (!bitmap.isRecycled) bitmap.recycle()
+                Toast.makeText(this, "Memória insuficiente para exportar esta imagem.", Toast.LENGTH_LONG).show()
+                return
             } catch (error: Exception) {
                 destination?.let { runCatching { contentResolver.delete(it, null, null) } }
                 Toast.makeText(
                     this,
-                    "Falha ao exportar PNG: ${error.localizedMessage ?: error.javaClass.simpleName}",
+                    "A galeria não aceitou o arquivo (${error.localizedMessage ?: error.javaClass.simpleName}). Escolha uma pasta para salvar o PNG.",
                     Toast.LENGTH_LONG
                 ).show()
-            } catch (_: OutOfMemoryError) {
-                destination?.let { runCatching { contentResolver.delete(it, null, null) } }
-                Toast.makeText(this, "Memória insuficiente para exportar esta imagem.", Toast.LENGTH_LONG).show()
-            } finally {
-                if (!bitmap.isRecycled) bitmap.recycle()
+                openPngSavePicker(bitmap, fileName, fallbackRequestCode)
+                return
             }
-            return
         }
 
+        openPngSavePicker(bitmap, fileName, fallbackRequestCode)
+    }
+
+    private fun openPngSavePicker(bitmap: Bitmap, fileName: String, requestCode: Int) {
+        pendingExportBitmap?.takeIf { !it.isRecycled }?.recycle()
         pendingExportBitmap = bitmap
         val intent = Intent(Intent.ACTION_CREATE_DOCUMENT).apply {
             addCategory(Intent.CATEGORY_OPENABLE)
             type = "image/png"
             putExtra(Intent.EXTRA_TITLE, fileName)
+            addFlags(Intent.FLAG_GRANT_WRITE_URI_PERMISSION or Intent.FLAG_GRANT_READ_URI_PERMISSION)
         }
         try {
-            startActivityForResult(intent, fallbackRequestCode)
-        } catch (_: Exception) {
+            startActivityForResult(intent, requestCode)
+        } catch (error: Exception) {
             pendingExportBitmap?.takeIf { !it.isRecycled }?.recycle()
             pendingExportBitmap = null
-            Toast.makeText(this, "Não foi possível abrir o seletor de arquivos.", Toast.LENGTH_LONG).show()
+            Toast.makeText(
+                this,
+                "Não foi possível abrir o seletor de arquivos: ${error.localizedMessage}",
+                Toast.LENGTH_LONG
+            ).show()
         }
     }
 
