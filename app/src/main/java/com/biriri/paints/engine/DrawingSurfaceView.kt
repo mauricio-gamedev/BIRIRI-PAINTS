@@ -61,11 +61,6 @@ class DrawingSurfaceView(
         val tool: Tool
     )
 
-    private data class UndoEntry(
-        val layerId: Int,
-        val stroke: InkStroke
-    )
-
     private class DrawingLayer(
         val id: Int,
         var name: String,
@@ -78,6 +73,11 @@ class DrawingSurfaceView(
         var cachedBitmap: Bitmap? = null,
         var cacheDirty: Boolean = true
     )
+
+    private sealed class HistoryEntry {
+        data class StrokeAdded(val layerId: Int, val stroke: InkStroke) : HistoryEntry()
+        data class LayerAdded(val layer: DrawingLayer, val index: Int) : HistoryEntry()
+    }
 
     val canvasWidth: Int = documentWidth.coerceIn(256, 4096)
     val canvasHeight: Int = documentHeight.coerceIn(256, 4096)
@@ -101,7 +101,8 @@ class DrawingSurfaceView(
     private val layers = mutableListOf(DrawingLayer(1, "Desenho 1"))
     private var currentLayerId = 1
     private var nextLayerId = 2
-    private val undoneStrokes = mutableListOf<UndoEntry>()
+    private val undoHistory = mutableListOf<HistoryEntry>()
+    private val redoHistory = mutableListOf<HistoryEntry>()
 
     private var activePoints: MutableList<StrokePoint>? = null
     private var activeSettings: BrushSettings? = null
@@ -316,31 +317,66 @@ class DrawingSurfaceView(
     }
 
     fun undo() {
-        val layer = currentLayer()
-        if (layer.strokes.isEmpty()) return
-        val stroke = layer.strokes.removeAt(layer.strokes.lastIndex)
-        layer.cacheDirty = true
-        undoneStrokes.add(UndoEntry(layer.id, stroke))
+        if (undoHistory.isEmpty()) return
+        val action = undoHistory.removeAt(undoHistory.lastIndex)
+        when (action) {
+            is HistoryEntry.StrokeAdded -> {
+                val layer = layers.firstOrNull { it.id == action.layerId } ?: return
+                val index = layer.strokes.lastIndexOf(action.stroke)
+                if (index < 0) return
+                layer.strokes.removeAt(index)
+                layer.cacheDirty = true
+                redoHistory.add(action)
+            }
+            is HistoryEntry.LayerAdded -> {
+                val index = layers.indexOfFirst { it.id == action.layer.id }
+                if (index < 0) return
+                val removed = layers.removeAt(index)
+                removed.cachedBitmap?.recycle()
+                removed.cachedBitmap = null
+                removed.cacheDirty = true
+                if (currentLayerId == removed.id) {
+                    currentLayerId = layers[max(0, index - 1)].id
+                }
+                redoHistory.add(action.copy(index = index))
+            }
+        }
         invalidate()
-        onDocumentChanged?.invoke()
+        notifyDocumentChanged()
     }
 
     fun redo() {
-        if (undoneStrokes.isEmpty()) return
-        val entry = undoneStrokes.removeAt(undoneStrokes.lastIndex)
-        val layer = layers.firstOrNull { it.id == entry.layerId } ?: currentLayer()
-        layer.strokes.add(entry.stroke)
-        layer.cacheDirty = true
+        if (redoHistory.isEmpty()) return
+        val action = redoHistory.removeAt(redoHistory.lastIndex)
+        when (action) {
+            is HistoryEntry.StrokeAdded -> {
+                val layer = layers.firstOrNull { it.id == action.layerId } ?: return
+                layer.strokes.add(action.stroke)
+                layer.cacheDirty = true
+            }
+            is HistoryEntry.LayerAdded -> {
+                val layer = action.layer
+                layer.cachedBitmap?.recycle()
+                layer.cachedBitmap = null
+                layer.cacheDirty = true
+                layers.add(action.index.coerceIn(0, layers.size), layer)
+                currentLayerId = layer.id
+            }
+        }
+        undoHistory.add(action)
         invalidate()
-        onDocumentChanged?.invoke()
+        notifyDocumentChanged()
     }
 
     fun addLayer() {
         if (layers.size >= MAX_LAYERS) return
         val layer = DrawingLayer(nextLayerId++, "Camada ${layers.size + 1}")
         val index = layers.indexOfFirst { it.id == currentLayerId }.coerceAtLeast(0)
-        layers.add(index + 1, layer)
+        val insertAt = index + 1
+        layers.add(insertAt, layer)
         currentLayerId = layer.id
+        undoHistory.add(HistoryEntry.LayerAdded(layer, insertAt))
+        redoHistory.clear()
         invalidate()
         notifyDocumentChanged()
     }
@@ -359,8 +395,11 @@ class DrawingSurfaceView(
             imageBytes = source.imageBytes?.copyOf()
         )
         val index = layers.indexOf(source)
-        layers.add(index + 1, copy)
+        val insertAt = index + 1
+        layers.add(insertAt, copy)
         currentLayerId = copy.id
+        undoHistory.add(HistoryEntry.LayerAdded(copy, insertAt))
+        redoHistory.clear()
         invalidate()
         notifyDocumentChanged()
     }
@@ -395,9 +434,11 @@ class DrawingSurfaceView(
                 imageBytes = bytes
             )
             val index = layers.indexOfFirst { it.id == currentLayerId }.coerceAtLeast(0)
-            layers.add(index + 1, layer)
+            val insertAt = index + 1
+            layers.add(insertAt, layer)
             currentLayerId = layer.id
-            undoneStrokes.clear()
+            undoHistory.add(HistoryEntry.LayerAdded(layer, insertAt))
+            redoHistory.clear()
             invalidate()
             notifyDocumentChanged()
             true
@@ -410,9 +451,21 @@ class DrawingSurfaceView(
         if (layers.size <= 1) return
         val index = layers.indexOfFirst { it.id == currentLayerId }
         if (index < 0) return
-        layers.removeAt(index).cachedBitmap?.recycle()
+        val removed = layers.removeAt(index)
+        removed.cachedBitmap?.recycle()
+        undoHistory.removeAll { action ->
+            when (action) {
+                is HistoryEntry.StrokeAdded -> action.layerId == removed.id
+                is HistoryEntry.LayerAdded -> action.layer.id == removed.id
+            }
+        }
+        redoHistory.removeAll { action ->
+            when (action) {
+                is HistoryEntry.StrokeAdded -> action.layerId == removed.id
+                is HistoryEntry.LayerAdded -> action.layer.id == removed.id
+            }
+        }
         currentLayerId = layers[max(0, index - 1)].id
-        undoneStrokes.clear()
         invalidate()
         notifyDocumentChanged()
     }
@@ -603,7 +656,13 @@ class DrawingSurfaceView(
                 layers.addAll(loadedLayers.ifEmpty { listOf(DrawingLayer(1, "Desenho 1")) })
                 currentLayerId = loadedCurrent.takeIf { id -> layers.any { it.id == id } } ?: layers.last().id
                 nextLayerId = max(loadedNext, (layers.maxOfOrNull { it.id } ?: 0) + 1)
-                undoneStrokes.clear()
+                undoHistory.clear()
+                layers.forEach { layer ->
+                    layer.strokes.forEach { stroke ->
+                        undoHistory.add(HistoryEntry.StrokeAdded(layer.id, stroke))
+                    }
+                }
+                redoHistory.clear()
             }
             invalidate()
             true
@@ -737,9 +796,11 @@ class DrawingSurfaceView(
         val tool = activeTool
         val layer = currentLayer()
         if (!layer.locked && !points.isNullOrEmpty() && settings != null && tool != null) {
-            layer.strokes.add(InkStroke(points.toList(), settings, tool))
+            val stroke = InkStroke(points.toList(), settings, tool)
+            layer.strokes.add(stroke)
             layer.cacheDirty = true
-            undoneStrokes.clear()
+            undoHistory.add(HistoryEntry.StrokeAdded(layer.id, stroke))
+            redoHistory.clear()
             onDocumentChanged?.invoke()
         }
         activePoints = null
