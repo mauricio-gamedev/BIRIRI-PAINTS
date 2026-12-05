@@ -11,6 +11,7 @@ class BrushSettingsTest {
         assertEquals(7f, settings.sizeDp, 0f)
         assertEquals(1f, settings.opacity, 0f)
         assertEquals(18f, settings.stabilizer, 0f)
+        assertEquals(18f, settings.fastStrokeCorrection, 0f)
         assertEquals(BrushKind.PEN, settings.kind)
     }
 
@@ -20,10 +21,19 @@ class BrushSettingsTest {
             sizeDp = 120f,
             opacity = 0f,
             stabilizer = 100f,
-            kind = BrushKind.MARKER
+            kind = BrushKind.MARKER,
+            fastStrokeCorrection = 72f
         )
         assertEquals(120f, settings.sizeDp, 0f)
         assertEquals(0f, settings.opacity, 0f)
+        assertEquals(72f, settings.fastStrokeCorrection, 0f)
+    }
+
+    @Test
+    fun rejectsOutOfRangeFastStrokeCorrection() {
+        assertThrows(IllegalArgumentException::class.java) {
+            BrushSettings(fastStrokeCorrection = 101f)
+        }
     }
 
     @Test
