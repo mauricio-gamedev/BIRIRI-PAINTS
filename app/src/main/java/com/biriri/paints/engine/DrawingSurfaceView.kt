@@ -729,6 +729,22 @@ class DrawingSurfaceView(
     private fun dp(value: Float): Float = value * density
 
     companion object {
+        fun readDocumentDimensions(file: File): Pair<Int, Int>? {
+            if (!file.exists() || file.length() < 16L) return null
+            return try {
+                DataInputStream(BufferedInputStream(FileInputStream(file))).use { input ->
+                    require(input.readInt() == FILE_MAGIC)
+                    require(input.readInt() == FILE_VERSION)
+                    val width = input.readInt()
+                    val height = input.readInt()
+                    require(width in 256..4096 && height in 256..4096)
+                    width to height
+                }
+            } catch (_: Exception) {
+                null
+            }
+        }
+
         private const val FILE_MAGIC = 0x42505054
         private const val FILE_VERSION = 1
         private const val MAX_LAYERS = 32
