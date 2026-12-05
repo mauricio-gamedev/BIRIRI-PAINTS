@@ -700,7 +700,10 @@ class MainActivity : Activity() {
     )
 
     private fun applyBrushSettings() {
-        drawingSurface?.brushSettings = currentBrushSettings()
+        drawingSurface?.let { surface ->
+            surface.brushSettings = currentBrushSettings()
+            surface.selectedTool = selectedTool
+        }
     }
 
     private fun refreshDocumentStatus() {
