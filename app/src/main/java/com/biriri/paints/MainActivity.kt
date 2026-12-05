@@ -1829,6 +1829,15 @@ class MainActivity : Activity() {
         current.visibility = if (current.visibility == View.VISIBLE) View.GONE else View.VISIBLE
     }
 
+    private fun detachReferenceWindow() {
+        referenceWindow?.let { view ->
+            (view.parent as? ViewGroup)?.removeView(view)
+        }
+        referenceWindow = null
+        referenceBitmap?.takeIf { !it.isRecycled }?.recycle()
+        referenceBitmap = null
+    }
+
     private fun restoreReferenceWindow() {
         val image = BitmapFactory.decodeFile(referenceImageFile.absolutePath) ?: return
         showReferenceBitmap(image, persist = false)
