@@ -1,27 +1,29 @@
 package com.biriri.paints.ui
 
 import android.view.ViewGroup
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Create
-import androidx.compose.material.icons.outlined.Layers
 import androidx.compose.material.icons.outlined.Redo
 import androidx.compose.material.icons.outlined.RemoveCircleOutline
-import androidx.compose.material.icons.outlined.Tune
 import androidx.compose.material.icons.outlined.Undo
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -47,262 +49,269 @@ import androidx.compose.ui.unit.sp
 import androidx.compose.ui.viewinterop.AndroidView
 import com.biriri.paints.engine.BrushSettings
 import com.biriri.paints.engine.DrawingSurfaceView
-import com.biriri.paints.ui.theme.QuartoVerde
+import com.biriri.paints.ui.theme.BiririPalette
+
+private val BrushPalette = listOf(
+    BiririPalette.Ink,
+    Color(0xFF7C3AED),
+    Color(0xFFB36BE8),
+    Color(0xFFE45B93),
+    Color(0xFF3978D4),
+    Color(0xFF20A27C),
+    Color(0xFFF0A93B),
+    Color(0xFFFFFDFF)
+)
 
 @Composable
 fun StudioScreen() {
     var brushSize by remember { mutableStateOf(8f) }
+    var brushOpacity by remember { mutableStateOf(1f) }
     var pressureEnabled by remember { mutableStateOf(false) }
+    var selectedColor by remember { mutableStateOf(BiririPalette.Ink) }
     var selectedTool by remember { mutableStateOf(DrawingSurfaceView.Tool.BRUSH) }
     var drawingView by remember { mutableStateOf<DrawingSurfaceView?>(null) }
 
     val brushSettings = BrushSettings(
         sizeDp = brushSize,
+        colorArgb = selectedColor.toArgb(),
+        opacity = brushOpacity,
         pressureEnabled = pressureEnabled
     )
 
-    Row(
+    Column(
         modifier = Modifier
             .fillMaxSize()
-            .background(QuartoVerde.Background)
+            .background(BiririPalette.Background)
+            .padding(horizontal = 10.dp, vertical = 7.dp)
     ) {
-        ToolRail(
-            selectedTool = selectedTool,
-            onSelectTool = { selectedTool = it },
+        StudioTopBar(
             onUndo = { drawingView?.undo() },
             onRedo = { drawingView?.redo() }
         )
 
-        Column(
+        Spacer(Modifier.height(7.dp))
+
+        ToolStrip(
+            selectedTool = selectedTool,
+            onSelectTool = { selectedTool = it }
+        )
+
+        Box(
             modifier = Modifier
                 .weight(1f)
-                .fillMaxHeight()
-        ) {
-            StudioTopBar()
-
-            Row(
-                modifier = Modifier
-                    .weight(1f)
-                    .fillMaxWidth()
-                    .padding(start = 12.dp, end = 12.dp, bottom = 12.dp),
-                horizontalArrangement = Arrangement.spacedBy(12.dp)
-            ) {
-                Box(
-                    modifier = Modifier
-                        .weight(1f)
-                        .fillMaxHeight()
-                        .clip(RoundedCornerShape(16.dp))
-                        .background(QuartoVerde.Surface)
-                        .border(
-                            width = 1.dp,
-                            color = QuartoVerde.Mist.copy(alpha = 0.14f),
-                            shape = RoundedCornerShape(16.dp)
-                        )
-                        .padding(8.dp)
-                ) {
-                    AndroidView(
-                        modifier = Modifier.fillMaxSize(),
-                        factory = { context ->
-                            DrawingSurfaceView(context, QuartoVerde.Paper.toArgb()).apply {
-                                layoutParams = ViewGroup.LayoutParams(
-                                    ViewGroup.LayoutParams.MATCH_PARENT,
-                                    ViewGroup.LayoutParams.MATCH_PARENT
-                                )
-                                drawingView = this
-                                this.brushSettings = brushSettings
-                                selectedTool = selectedTool
-                            }
-                        },
-                        update = { view ->
-                            drawingView = view
-                            view.brushSettings = brushSettings
-                            view.selectedTool = selectedTool
-                        }
-                    )
-                }
-
-                BrushInspector(
-                    brushSize = brushSize,
-                    pressureEnabled = pressureEnabled,
-                    onBrushSizeChange = { brushSize = it },
-                    onPressureChange = { pressureEnabled = it }
+                .fillMaxWidth()
+                .padding(vertical = 9.dp)
+                .clip(RoundedCornerShape(15.dp))
+                .background(BiririPalette.Panel)
+                .border(
+                    width = 1.dp,
+                    color = BiririPalette.Divider,
+                    shape = RoundedCornerShape(15.dp)
                 )
-            }
+                .padding(5.dp)
+        ) {
+            AndroidView(
+                modifier = Modifier.fillMaxSize(),
+                factory = { context ->
+                    DrawingSurfaceView(context, BiririPalette.Canvas.toArgb()).apply {
+                        layoutParams = ViewGroup.LayoutParams(
+                            ViewGroup.LayoutParams.MATCH_PARENT,
+                            ViewGroup.LayoutParams.MATCH_PARENT
+                        )
+                        drawingView = this
+                        this.brushSettings = brushSettings
+                        this.selectedTool = selectedTool
+                    }
+                },
+                update = { view ->
+                    drawingView = view
+                    view.brushSettings = brushSettings
+                    view.selectedTool = selectedTool
+                }
+            )
         }
+
+        BrushControls(
+            brushSize = brushSize,
+            brushOpacity = brushOpacity,
+            pressureEnabled = pressureEnabled,
+            selectedColor = selectedColor,
+            onBrushSizeChange = { brushSize = it },
+            onBrushOpacityChange = { brushOpacity = it },
+            onPressureChange = { pressureEnabled = it },
+            onColorChange = { selectedColor = it }
+        )
     }
 }
 
 @Composable
-private fun ToolRail(
-    selectedTool: DrawingSurfaceView.Tool,
-    onSelectTool: (DrawingSurfaceView.Tool) -> Unit,
+private fun StudioTopBar(
     onUndo: () -> Unit,
     onRedo: () -> Unit
 ) {
-    Column(
+    Row(
         modifier = Modifier
-            .width(76.dp)
-            .fillMaxHeight()
-            .background(QuartoVerde.Surface.copy(alpha = 0.92f))
-            .padding(vertical = 10.dp),
-        horizontalAlignment = Alignment.CenterHorizontally
+            .fillMaxWidth()
+            .height(43.dp),
+        verticalAlignment = Alignment.CenterVertically
     ) {
-        Text(
-            text = "BP",
-            color = QuartoVerde.Accent,
-            fontFamily = FontFamily.Monospace,
-            fontWeight = FontWeight.Bold,
-            fontSize = 16.sp
-        )
-        Spacer(Modifier.height(18.dp))
+        Box(
+            modifier = Modifier
+                .size(32.dp)
+                .clip(RoundedCornerShape(10.dp))
+                .background(BiririPalette.Accent),
+            contentAlignment = Alignment.Center
+        ) {
+            Text(
+                text = "BP",
+                color = BiririPalette.Background,
+                fontFamily = FontFamily.Monospace,
+                fontWeight = FontWeight.Black,
+                fontSize = 13.sp
+            )
+        }
 
-        ToolItem(
-            icon = Icons.Outlined.Create,
-            label = "Pincel",
-            selected = selectedTool == DrawingSurfaceView.Tool.BRUSH,
-            onClick = { onSelectTool(DrawingSurfaceView.Tool.BRUSH) }
-        )
-        ToolItem(
-            icon = Icons.Outlined.RemoveCircleOutline,
-            label = "Borracha",
-            selected = selectedTool == DrawingSurfaceView.Tool.ERASER,
-            onClick = { onSelectTool(DrawingSurfaceView.Tool.ERASER) }
-        )
+        Spacer(Modifier.width(9.dp))
+
+        Column {
+            Text(
+                text = "BIRIRI PAINTS",
+                color = BiririPalette.Text,
+                fontFamily = FontFamily.Monospace,
+                fontWeight = FontWeight.Bold,
+                fontSize = 12.sp,
+                letterSpacing = 0.5.sp
+            )
+            Text(
+                text = "DRAW STUDIO",
+                color = BiririPalette.Muted,
+                fontSize = 8.sp,
+                letterSpacing = 1.2.sp
+            )
+        }
 
         Spacer(Modifier.weight(1f))
+
         IconButton(onClick = onUndo) {
             Icon(
                 imageVector = Icons.Outlined.Undo,
                 contentDescription = "Desfazer",
-                tint = QuartoVerde.Paper
+                tint = BiririPalette.Text
             )
         }
         IconButton(onClick = onRedo) {
             Icon(
                 imageVector = Icons.Outlined.Redo,
                 contentDescription = "Refazer",
-                tint = QuartoVerde.Paper
+                tint = BiririPalette.Text
             )
         }
-        Text(
-            text = "FERRAMENTAS",
-            color = QuartoVerde.Mist,
-            fontSize = 8.sp,
-            fontFamily = FontFamily.Monospace
+    }
+}
+
+@Composable
+private fun ToolStrip(
+    selectedTool: DrawingSurfaceView.Tool,
+    onSelectTool: (DrawingSurfaceView.Tool) -> Unit
+) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .horizontalScroll(rememberScrollState()),
+        horizontalArrangement = Arrangement.spacedBy(8.dp)
+    ) {
+        ToolButton(
+            icon = Icons.Outlined.Create,
+            label = "Pincel",
+            selected = selectedTool == DrawingSurfaceView.Tool.BRUSH,
+            onClick = { onSelectTool(DrawingSurfaceView.Tool.BRUSH) }
+        )
+        ToolButton(
+            icon = Icons.Outlined.RemoveCircleOutline,
+            label = "Borracha",
+            selected = selectedTool == DrawingSurfaceView.Tool.ERASER,
+            onClick = { onSelectTool(DrawingSurfaceView.Tool.ERASER) }
         )
     }
 }
 
 @Composable
-private fun ToolItem(
+private fun ToolButton(
     icon: ImageVector,
     label: String,
     selected: Boolean,
     onClick: () -> Unit
 ) {
-    val foreground = if (selected) QuartoVerde.Background else QuartoVerde.Paper
-    val background = if (selected) QuartoVerde.Accent else Color.Transparent
+    val shape = RoundedCornerShape(11.dp)
+    val foreground = if (selected) BiririPalette.AccentBright else BiririPalette.Text
+    val container = if (selected) BiririPalette.Selected else BiririPalette.Panel
 
-    Column(
+    Row(
         modifier = Modifier
-            .padding(horizontal = 7.dp, vertical = 5.dp)
-            .fillMaxWidth()
-            .clip(RoundedCornerShape(12.dp))
-            .background(background)
+            .clip(shape)
+            .background(container)
+            .border(
+                width = 1.dp,
+                color = if (selected) BiririPalette.Accent else BiririPalette.Divider,
+                shape = shape
+            )
             .clickable(onClick = onClick)
-            .padding(vertical = 9.dp),
-        horizontalAlignment = Alignment.CenterHorizontally
+            .padding(horizontal = 14.dp, vertical = 9.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(7.dp)
     ) {
         Icon(
             imageVector = icon,
-            contentDescription = label,
-            tint = foreground
+            contentDescription = null,
+            tint = foreground,
+            modifier = Modifier.size(18.dp)
         )
-        Spacer(Modifier.height(4.dp))
         Text(
             text = label,
             color = foreground,
-            fontSize = 9.sp,
-            fontWeight = FontWeight.Medium
+            fontSize = 11.sp,
+            fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium
         )
     }
 }
 
 @Composable
-private fun StudioTopBar() {
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .height(62.dp)
-            .padding(horizontal = 18.dp),
-        verticalAlignment = Alignment.CenterVertically
-    ) {
-        Column {
-            Text(
-                text = "BIRIRI PAINTS",
-                color = QuartoVerde.Paper,
-                fontFamily = FontFamily.Monospace,
-                fontWeight = FontWeight.Bold,
-                fontSize = 14.sp
-            )
-            Text(
-                text = "DRAW STUDIO  /  NOVO PROJETO",
-                color = QuartoVerde.Sage,
-                fontSize = 9.sp,
-                letterSpacing = 1.sp
-            )
-        }
-        Spacer(Modifier.weight(1f))
-        Text(
-            text = "RASCUNHO",
-            color = QuartoVerde.Mist,
-            fontSize = 9.sp,
-            fontFamily = FontFamily.Monospace
-        )
-    }
-}
-
-@Composable
-private fun BrushInspector(
+private fun BrushControls(
     brushSize: Float,
+    brushOpacity: Float,
     pressureEnabled: Boolean,
+    selectedColor: Color,
     onBrushSizeChange: (Float) -> Unit,
-    onPressureChange: (Boolean) -> Unit
+    onBrushOpacityChange: (Float) -> Unit,
+    onPressureChange: (Boolean) -> Unit,
+    onColorChange: (Color) -> Unit
 ) {
     Surface(
-        modifier = Modifier
-            .width(226.dp)
-            .fillMaxHeight(),
-        color = QuartoVerde.Glass,
-        shape = RoundedCornerShape(16.dp),
-        border = androidx.compose.foundation.BorderStroke(
-            1.dp,
-            QuartoVerde.Mist.copy(alpha = 0.14f)
-        )
+        modifier = Modifier.fillMaxWidth(),
+        color = BiririPalette.Panel,
+        shape = RoundedCornerShape(15.dp),
+        border = BorderStroke(1.dp, BiririPalette.Divider)
     ) {
-        Column(modifier = Modifier.padding(14.dp)) {
+        Column(
+            modifier = Modifier.padding(horizontal = 13.dp, vertical = 9.dp)
+        ) {
             Row(verticalAlignment = Alignment.CenterVertically) {
-                Icon(
-                    imageVector = Icons.Outlined.Tune,
-                    contentDescription = null,
-                    tint = QuartoVerde.Accent
-                )
                 Text(
-                    text = "PINCEL",
-                    modifier = Modifier.padding(start = 8.dp),
-                    color = QuartoVerde.Paper,
+                    text = "ESPESSURA",
+                    color = BiririPalette.Muted,
                     fontFamily = FontFamily.Monospace,
-                    fontWeight = FontWeight.Bold,
-                    fontSize = 11.sp
+                    fontSize = 9.sp,
+                    letterSpacing = 0.8.sp
+                )
+                Spacer(Modifier.weight(1f))
+                Text(
+                    text = brushSize.toInt().toString() + " dp",
+                    color = BiririPalette.Text,
+                    fontSize = 11.sp,
+                    fontWeight = FontWeight.SemiBold
                 )
             }
 
-            Spacer(Modifier.height(22.dp))
-            Text(
-                text = "Espessura  /  " + brushSize.toInt() + " dp",
-                color = QuartoVerde.Paper,
-                fontSize = 11.sp
-            )
             Slider(
                 value = brushSize,
                 onValueChange = onBrushSizeChange,
@@ -310,14 +319,76 @@ private fun BrushInspector(
                 steps = 46
             )
 
-            Spacer(Modifier.height(10.dp))
             Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(
+                    text = "OPACIDADE",
+                    color = BiririPalette.Muted,
+                    fontFamily = FontFamily.Monospace,
+                    fontSize = 9.sp,
+                    letterSpacing = 0.8.sp
+                )
+                Spacer(Modifier.weight(1f))
+                Text(
+                    text = ((brushOpacity * 100).toInt()).toString() + "%",
+                    color = BiririPalette.Text,
+                    fontSize = 11.sp,
+                    fontWeight = FontWeight.SemiBold
+                )
+            }
+
+            Slider(
+                value = brushOpacity,
+                onValueChange = onBrushOpacityChange,
+                valueRange = 0.05f..1f,
+                steps = 18
+            )
+
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                Text(
+                    text = "COR",
+                    color = BiririPalette.Muted,
+                    fontFamily = FontFamily.Monospace,
+                    fontSize = 9.sp,
+                    letterSpacing = 0.8.sp
+                )
+                Row(
+                    modifier = Modifier
+                        .weight(1f)
+                        .horizontalScroll(rememberScrollState()),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    BrushPalette.forEach { color ->
+                        ColorSwatch(
+                            color = color,
+                            selected = selectedColor == color,
+                            onClick = { onColorChange(color) }
+                        )
+                    }
+                }
+            }
+
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(top = 5.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
                 Column(modifier = Modifier.weight(1f)) {
-                    Text("Pressão", color = QuartoVerde.Paper, fontSize = 11.sp)
                     Text(
-                        "Caneta compatível",
-                        color = QuartoVerde.Sage,
-                        fontSize = 9.sp
+                        text = "PRESSÃO",
+                        color = BiririPalette.Text,
+                        fontSize = 10.sp,
+                        fontWeight = FontWeight.Medium
+                    )
+                    Text(
+                        text = "Variação com caneta compatível",
+                        color = BiririPalette.Muted,
+                        fontSize = 8.sp
                     )
                 }
                 Switch(
@@ -325,41 +396,26 @@ private fun BrushInspector(
                     onCheckedChange = onPressureChange
                 )
             }
-
-            Spacer(Modifier.height(22.dp))
-            Surface(
-                color = QuartoVerde.Surface.copy(alpha = 0.85f),
-                shape = RoundedCornerShape(12.dp)
-            ) {
-                Column(modifier = Modifier.padding(12.dp)) {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Icon(
-                            imageVector = Icons.Outlined.Layers,
-                            contentDescription = null,
-                            tint = QuartoVerde.Sage
-                        )
-                        Text(
-                            text = "CAMADAS",
-                            modifier = Modifier.padding(start = 8.dp),
-                            color = QuartoVerde.Paper,
-                            fontFamily = FontFamily.Monospace,
-                            fontSize = 9.sp,
-                            fontWeight = FontWeight.Bold
-                        )
-                    }
-                    Spacer(Modifier.height(10.dp))
-                    Text(
-                        text = "Camada 1",
-                        color = QuartoVerde.Paper,
-                        fontSize = 11.sp
-                    )
-                    Text(
-                        text = "Camada base",
-                        color = QuartoVerde.Sage,
-                        fontSize = 9.sp
-                    )
-                }
-            }
         }
     }
+}
+
+@Composable
+private fun ColorSwatch(
+    color: Color,
+    selected: Boolean,
+    onClick: () -> Unit
+) {
+    Box(
+        modifier = Modifier
+            .size(25.dp)
+            .clip(CircleShape)
+            .background(color)
+            .border(
+                width = if (selected) 2.dp else 1.dp,
+                color = if (selected) BiririPalette.AccentBright else BiririPalette.Divider,
+                shape = CircleShape
+            )
+            .clickable(onClick = onClick)
+    )
 }

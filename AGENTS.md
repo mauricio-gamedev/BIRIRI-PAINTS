@@ -1,11 +1,12 @@
 # BIRIRI PAINTS — Agent Instructions
 
 ## Product constraints
-- Android-first, landscape-first drawing and animation studio.
-- The Quarto Verde pack is the visual source of truth. Use its exact palette and supplied artwork.
+- Android-first, portrait-first drawing and animation studio for phones.
+- The current visual direction is AMOLED black, deep-purple surfaces, and violet accents.
+- Keep the drawing canvas visually dominant. Prefer compact mobile tool strips and controls that do not consume the canvas.
+- Keep drawing controls reachable without leaving the portrait workspace.
 - Never invent replacement illustrations, generate decorative artwork, or create procedural art to fill visual gaps.
 - Do not use emoji as interface icons. Prefer established line-icon assets.
-- Keep the drawing surface visually dominant. The workspace should remain horizontal and tool-oriented.
 
 ## Engineering constraints
 - Keep drawing/input/rendering code independent from Compose screens.
@@ -22,6 +23,7 @@
 - Do not merge a pull request unless the user explicitly asks.
 
 ## Theme rules
-- Use only the Quarto Verde palette supplied in the theme pack.
-- Use the supplied wallpaper/poster/blur artwork; do not replace missing files with generated or gradient artwork.
-- The theme pack does not include font binaries. Do not silently substitute downloaded/generated fonts; document the missing assets and use a temporary system fallback only where necessary.
+- Use the BIRIRI AMOLED palette defined in BiririTheme.kt.
+- Do not reapply the old Quarto Verde green palette to the current interface.
+- Original Quarto Verde source artwork remains separately documented; only integrate it when explicitly requested.
+- Do not silently substitute downloaded/generated fonts; document missing assets and use system fallbacks only where necessary.

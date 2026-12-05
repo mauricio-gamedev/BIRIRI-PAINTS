@@ -1,15 +1,16 @@
 # BIRIRI PAINTS
 
-An Android-first drawing and animation studio built around a high-precision drawing engine and the Quarto Verde visual identity pack.
+An Android-first drawing and animation studio designed around a phone-first workflow.
 
 ## Current foundation
 
-- Native Android app using Kotlin and Jetpack Compose.
-- Landscape-first creative workspace with a large central drawing surface.
+- Portrait-first native Android app using Kotlin and Jetpack Compose.
+- Full-screen immersive workspace; status and navigation bars stay hidden while drawing.
+- AMOLED black interface with deep-purple panels and violet accents.
 - Native Android drawing View hosted inside Compose.
 - MotionEvent historical touch samples are consumed before the current sample.
-- Basic brush/eraser, pressure-width option, undo, and redo.
-- Quarto Verde palette is centralized in the app theme.
+- Brush and eraser tools, brush thickness, opacity, color swatches, pressure option, undo, and redo.
+- Light neutral canvas kept separate from the dark application interface.
 
 ## Product roadmap
 
@@ -25,7 +26,7 @@ Open the project in a current Android Studio installation with JDK 17 and Androi
 
 ## Visual identity
 
-Quarto Verde is the source of truth. See docs/THEME_ASSETS.md for the exact source-asset mapping and pending image/font integration. Decorative artwork must come from the supplied pack; no generated or procedural substitute artwork is allowed.
+The current interface direction is AMOLED black with deep-purple surfaces and violet accents. The drawing canvas remains a clean light surface for contrast. The previously supplied Quarto Verde pack is documented separately as a source-asset archive; its green palette is no longer the active app theme. See docs/THEME_ASSETS.md.
 
 ## Engineering notes
 

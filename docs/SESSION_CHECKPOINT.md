@@ -1,43 +1,40 @@
 # Session checkpoint
 
 Date: 2026-12-05  
-Branch: feat/android-drawing-foundation  
+Branch: feat/portrait-amoled-studio  
 Project: BIRIRI PAINTS
 
 ## Repository state
-- The GitHub repository was empty.
-- A minimal repository bootstrap README was created on main because an empty repository has no commit from which a feature branch can be created.
-- All implementation work is on feat/android-drawing-foundation.
+- Main remains unchanged by feature work.
+- The new portrait/AMOLED UI work is isolated on feat/portrait-amoled-studio, based on the previously tested drawing foundation.
 
-## Decisions
-- Native Android app using Kotlin, Jetpack Compose, and a dedicated native Android drawing View.
-- Landscape-first workspace.
-- Package: com.biriri.paints.
-- Min SDK 26, compile SDK 36, target SDK 36.
-- Compose BOM 2026.06.01 pins the stable Compose 1.11 generation, which stays compatible with compile SDK 36. Compose 1.12 and newer require API 37; the SDK Manager in CI does not currently expose the `platforms;android-37` package.
-- Target SDK remains 36 until runtime behavior is deliberately validated.
-- Quarto Verde palette is centralized in QuartoVerdeTheme.kt.
-- No generated or procedural decorative artwork.
+## Product direction
+- Portrait-first phone drawing workspace, based on the owner's device testing and preference.
+- Immersive full-screen mode hides the status and navigation bars while the workspace is active. Android may reveal them temporarily on an edge swipe.
+- AMOLED black background, deep-purple panels, and violet accent colors.
+- The drawing surface remains light for ink contrast.
+- Compact top actions, a horizontal tool strip, dominant canvas, and bottom brush controls.
 
 ## Implemented in this checkpoint
-- Android/Compose project structure and Gradle configuration.
-- Horizontal studio shell with tool rail, canvas area, and brush inspector.
-- Basic brush and eraser tools.
-- Native touch capture with MotionEvent historical samples.
-- Pressure-aware brush width setting, undo, and redo.
-- Unit tests for pressure width scaling.
-- Android CI workflow with debug APK artifact upload.
+- Native Android/Compose project structure.
+- Portrait-locked activity orientation.
+- Full-screen immersive system-bar hiding with Android 11+ and legacy fallbacks.
+- Replaced the Quarto Verde green interface palette with a dedicated BIRIRI AMOLED theme.
+- Portrait layout with undo/redo, brush/eraser selector, canvas, thickness and opacity controls, color swatches, and pressure toggle.
+- Updated README and agent instructions to match the current product direction.
+
+## Validation
+- Previous baseline commit 35933f22818c0ac45d6f96d1abf8281bcf362070 passed GitHub Actions unit tests and debug APK assembly, with artifact upload.
+- This portrait/AMOLED commit still requires its own CI run and physical-device validation.
 
 ## Known gaps
-- The original Quarto Verde wallpaper, poster, and blur images are not yet copied into the repository; see docs/THEME_ASSETS.md.
-- Font files are not included in the supplied archive. System typography fallbacks are temporary.
-- CI previously exposed three separate issues: Kotlin plugin setup, Compose/compile SDK mismatch, and one Kotlin assignment error. The attempt to install API 37 then failed because SDK Manager could not find `platforms;android-37`. Configuration has now returned to API 36 with Compose BOM 2026.06.01; the next CI run must verify compilation and tests.
-- Touch latency and stroke fidelity still require measurements on the target physical device.
-- Multi-touch zoom, stylus tilt, palm rejection, stabilization, layers, project saving, and animation are not implemented.
+- Multi-touch zoom/pan, stylus tilt, palm rejection, stabilization, real layers, project saving, and animation are not implemented.
+- Original Quarto Verde artwork and font files remain unintegrated; see docs/THEME_ASSETS.md.
+- Full-screen edge-swipe behavior and the new portrait layout must be tested on the target Samsung phone.
 
 ## Next work
-1. Confirm Android CI can install SDK 36, run unit tests, and assemble the debug APK.
-2. Integrate the original Quarto Verde wallpaper animation and included image assets without altering their artwork.
-3. Validate touch sampling and rendering on a physical device.
-4. Add zoom/pan, stylus support, brush presets, and a persistent layer model.
-5. Build the 2D animation timeline and assisted-animation tools only after the drawing foundation is stable.
+1. Verify unit tests and debug APK assembly for this branch.
+2. Install and test the portrait UI on the physical phone.
+3. Measure stroke sampling and rendering before adding stabilization and zoom/pan.
+4. Add a persistent layer model and project save/load.
+5. Build the 2D animation timeline only after the drawing foundation is stable.

@@ -2,7 +2,7 @@ package com.biriri.paints.engine
 
 data class BrushSettings(
     val sizeDp: Float = 7f,
-    val colorArgb: Int = 0xFF32362C.toInt(),
+    val colorArgb: Int = 0xFF17121F.toInt(),
     val opacity: Float = 1f,
     val pressureEnabled: Boolean = false
 ) {

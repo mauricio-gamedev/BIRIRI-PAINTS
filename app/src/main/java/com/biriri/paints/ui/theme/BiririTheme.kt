@@ -10,33 +10,35 @@ import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.sp
 
-object QuartoVerde {
-    val Background = Color(0xFF32362C)
-    val Surface = Color(0xFF3F4A3C)
-    val Teal = Color(0xFF426354)
-    val Moss = Color(0xFF597B68)
-    val Sage = Color(0xFF7E9582)
-    val Mist = Color(0xFFC2D2C5)
-    val Paper = Color(0xFFE3ECE3)
-    val Accent = Color(0xFFA9D36A)
-    val Warm = Color(0xFFD9783C)
-    val Glass = Color(0x8C32362C)
+object BiririPalette {
+    val Background = Color(0xFF000000)
+    val Panel = Color(0xFF0D0914)
+    val Selected = Color(0xFF211432)
+    val Divider = Color(0xFF30233F)
+    val Accent = Color(0xFF9565EA)
+    val AccentBright = Color(0xFFC5A8FF)
+    val Text = Color(0xFFF4EFFA)
+    val Muted = Color(0xFF9B90A8)
+    val Canvas = Color(0xFFFFFDFF)
+    val Ink = Color(0xFF17121F)
 }
 
-private val QuartoVerdeScheme = darkColorScheme(
-    primary = QuartoVerde.Accent,
-    onPrimary = QuartoVerde.Background,
-    secondary = QuartoVerde.Teal,
-    onSecondary = QuartoVerde.Paper,
-    tertiary = QuartoVerde.Warm,
-    background = QuartoVerde.Background,
-    onBackground = QuartoVerde.Paper,
-    surface = QuartoVerde.Surface,
-    onSurface = QuartoVerde.Paper,
-    outline = QuartoVerde.Sage
+private val BiririColorScheme = darkColorScheme(
+    primary = BiririPalette.Accent,
+    onPrimary = BiririPalette.Background,
+    secondary = BiririPalette.AccentBright,
+    onSecondary = BiririPalette.Background,
+    tertiary = Color(0xFFB58AFF),
+    background = BiririPalette.Background,
+    onBackground = BiririPalette.Text,
+    surface = BiririPalette.Panel,
+    onSurface = BiririPalette.Text,
+    surfaceVariant = BiririPalette.Selected,
+    onSurfaceVariant = BiririPalette.Muted,
+    outline = BiririPalette.Divider
 )
 
-private val QuartoVerdeTypography = Typography(
+private val BiririTypography = Typography(
     titleLarge = TextStyle(
         fontFamily = FontFamily.Monospace,
         fontWeight = FontWeight.Bold,
@@ -64,10 +66,10 @@ private val QuartoVerdeTypography = Typography(
 )
 
 @Composable
-fun QuartoVerdeTheme(content: @Composable () -> Unit) {
+fun BiririTheme(content: @Composable () -> Unit) {
     MaterialTheme(
-        colorScheme = QuartoVerdeScheme,
-        typography = QuartoVerdeTypography,
+        colorScheme = BiririColorScheme,
+        typography = BiririTypography,
         content = content
     )
 }
