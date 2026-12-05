@@ -183,3 +183,25 @@ Rebuild the drawing application as a full mobile creative studio inspired by the
 - Added importTraceWorkspace: locked Imagem-base layer below, Cores layer in the middle, and transparent Contorno layer on top, with Contorno selected for immediate tracing. The existing extracted-line workflow remains available separately.
 - Version 0.6.1 / versionCode 7. Application ID, native .bpaint file format, and persistent signing certificate are unchanged.
 - CI and on-device validation on Galaxy S21 FE remain required. Device tests must cover portrait, image picker import, manual trace layer ordering, MediaStore export, SAF fallback, and icon sharpness.
+
+
+## 0.6.3 — corrected Selection Layer behavior (Stage 1)
+
+### Source interpretation
+The supplied ibisPaint screenshots show its dedicated Selection Layer, not a normal blue-ink art layer. The pink-checker row is a fixed special mask layer at the top. While that row is active, the mask is shown as a translucent blue overlay; after switching to a normal layer, its boundary is shown as marching ants.
+
+### Implemented in this branch
+- Permanent top-level `Seleção de Camada` special row; it is never manually created, deleted, renamed, locked, or reordered.
+- White/transparent alpha mask stored independently from artwork. The blue tint is editor-only.
+- Brush and eraser edit the mask. Other tools and the color picker are disabled for this layer.
+- Animated black/white marching-ants boundary when a normal art layer is selected.
+- Normal drawing strokes capture a selection-mask snapshot ID. Rendering clips each stroke against that historical mask; later changes to the selection do not modify completed strokes.
+- Selection mask snapshot bytes are stored once per mask revision, with memory/file limits, and persisted in `.bpaint` format v7.
+- Up to eight reorderable art layers remain below the fixed selection row. Image imports are inserted below the selection row.
+- Selection layer is omitted from flattened PNG and cannot be exported alone.
+- Legacy .bpaint v1–v4 remain readable. v5 blue-ink layer data is preserved as normal artwork and a separate selection row is added. v6 selection flag format is also readable.
+
+### Validation required
+- CI: unit tests, APK assembly, and pinned signing-certificate verification.
+- Device: draw selection with a non-blue chosen color and confirm blue overlay; switch to a regular layer and confirm marching ants; paint, change/clear the selection, and confirm previous strokes remain unchanged; hide/show selection; save/reopen; export and confirm no selection tint appears.
+- Version 0.6.3 / versionCode 9.
