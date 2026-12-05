@@ -1233,7 +1233,6 @@ class MainActivity : Activity() {
         })
 
         dialog = AlertDialog.Builder(this)
-            .setTitle("Camadas")
             .setView(content)
             .create()
         dialog.setOnDismissListener {
