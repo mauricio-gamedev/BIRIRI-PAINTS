@@ -1,14 +1,13 @@
 package com.biriri.paints.engine
 
 /**
- * Resolves the color used to record a stroke or a fill on a given layer.
- *
- * Sketch layers always use the fixed BIRIRI blue. Normal layers keep the
- * color selected by the artist.
+ * Selection layers store a monochrome alpha mask, not artwork.
+ * The blue shown in the editor is only a visualization of that mask.
  */
 internal object LayerColorPolicy {
-    const val SKETCH_BLUE: Int = -14059009
+    const val SELECTION_MASK_WHITE: Int = -1
+    const val SELECTION_OVERLAY_BLUE: Int = -14059009
 
-    fun resolveColor(selectedColor: Int, isSketchLayer: Boolean): Int =
-        if (isSketchLayer) SKETCH_BLUE else selectedColor
+    fun resolveColor(selectedColor: Int, isSelectionLayer: Boolean): Int =
+        if (isSelectionLayer) SELECTION_MASK_WHITE else selectedColor
 }
