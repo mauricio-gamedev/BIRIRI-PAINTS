@@ -1,9 +1,9 @@
 # Session checkpoint
 
 Date: 2026-12-05  
-Branch: feat/editor-toolbar-expansion  
+Branch: feat/ibispaint-workflow-expansion  
 Project: BIRIRI PAINTS  
-Version: 0.4.0 / versionCode 4
+Version: 0.5.0 / versionCode 5
 
 ## User direction
 
@@ -108,3 +108,37 @@ Rebuild the drawing application as a full mobile creative studio inspired by the
 
 ### Remaining gaps
 - Lasso/magic-wand selection, transform handles, smudge/blur, non-destructive filters, custom texture brushes, materials, rulers, vector/text tools, and animation are not implemented in this expansion.
+
+
+## Expansion 0.5.0 — layers, line extraction, brushes, stroke response
+
+### User direction
+- Owner tested the 0.4.0 interface and requested a major workflow expansion based on the strengths of ibisPaint: layer management, importing an image for tracing, line extraction, brush variety, and more controlled stroke response.
+- Keep BIRIRI's own visual identity, keep the editor shell, and do not copy proprietary artwork or brush assets.
+
+### Implemented in this branch
+- Added three brush types alongside the existing presets: Soft Dip Pen, Felt Tip, and Airbrush.
+- Added independent speed-sensitive stroke correction to BrushSettings; it is serialized per stroke.
+- The drawing engine now uses a restrained combination of constant stabilization and speed-dependent correction rather than adding a fixed artificial wait.
+- Added a tonal line-art extractor with black, white, and midpoint levels.
+- Imported images can be added as standard raster layers, semi-transparent locked tracing references, or converted to transparent ink.
+- Line extraction creates a transparent "Traço extraído" layer and a blank "Cores" layer underneath; "Cores" is selected.
+- Improved the layer panel with thumbnails, active layer selection, visibility, lock, blend-mode context, opacity slider, drag ordering, duplicate, rename, delete, and per-layer transparent PNG export.
+- Advanced .bpaint document format to v4, retaining read support for v1–v3 and defaulting older strokes to standard fast correction.
+- Preserved application ID com.biriri.paints and the pinned signing certificate.
+
+### Engineering notes
+- The layer limit remains 8 to avoid increasing memory use without profiling on the target phone.
+- Airbrush uses radial-gradient stamps, felt tip has a square cap, and soft dip pen uses tapered ends. These are original render behaviors, not copied ibisPaint brush assets.
+- Line-art extraction is performed on a new bitmap and does not modify the source image.
+- CI workflow now accepts feature-branch PR targets.
+
+### Validation status
+- New JVM tests cover tonal line mapping and expanded brush settings.
+- CI must pass testDebugUnitTest and assembleDebug, including APK certificate verification.
+- Physical validation on the user's Galaxy S21 FE is still pending. In particular, test drag reorder, import/reference, extraction levels, layer exports, brush feel, memory, and undo/redo with a real document.
+
+### Follow-up candidates
+- Layer folders, clipping masks, alpha lock, merge-down, and a more advanced transform tool.
+- Cubic stroke interpolation and after-stroke correction, guided by measured device latency and user feel.
+- Brush customization and textured brushes after the renderer has memory/performance instrumentation.
