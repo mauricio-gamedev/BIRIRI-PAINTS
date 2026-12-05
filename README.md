@@ -1,6 +1,6 @@
 # BIRIRI PAINTS
 
-A portrait-first Android drawing studio with its own BIRIRI AMOLED visual identity.
+A landscape-first Android drawing studio with its own BIRIRI AMOLED visual identity.
 
 ## Editor foundation (0.5.0)
 
