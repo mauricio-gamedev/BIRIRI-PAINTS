@@ -209,3 +209,14 @@ The 0.5.0 milestone builds on the 0.4 editor shell instead of replacing it.
 - Versions 1–3 remain readable; old strokes receive the default correction value when loaded.
 - APK version advances to 0.5.0 / versionCode 5. Application ID and persistent signing identity remain unchanged.
 - Automated validation covers JVM logic and APK assembly. Physical-device testing on the Galaxy S21 FE remains required before calling the update fully verified.
+
+
+## BIRIRI 0.6.0 — floating canvas workspace
+
+- The editor now runs landscape and treats the canvas as the full-screen base layer.
+- Tool rail, header, brush/color properties, bottom actions, layer manager, and reference window use floating translucent overlays instead of taking layout space from the drawing surface.
+- The side tool rail starts collapsed and opens from a floating handle.
+- Two-finger gestures support pan, pinch zoom, and free rotation with inverse input mapping for accurate painting on rotated canvases.
+- A separate reference window can show a selected image while drawing. It is movable, resizable, and independent of project layers; the existing locked reference-layer option remains available when the reference must be composited with artwork.
+- Android 10+ PNG export writes to Pictures/BIRIRI PAINTS via MediaStore and publishes only after successful encoding. Older OS versions retain the SAF fallback.
+- The app launcher icon is the user's own screenshot crop of the drawing, with all surrounding ibisPaint controls excluded.
