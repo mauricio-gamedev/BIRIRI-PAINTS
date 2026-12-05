@@ -13,7 +13,7 @@ A portrait-first Android drawing studio with its own BIRIRI AMOLED visual identi
 - Document-coordinate drawing with two-finger pinch zoom and pan.
 - Pen, Pencil, Marker, Brush, Eraser, Line, Rectangle, and Ellipse.
 - Brush size, opacity, stabilizer, pressure toggle, and custom hex colors.
-- Editable layers: add, select, duplicate, delete, rename, reorder, show/hide, lock, and opacity.
+- Editable layers: add, select, duplicate, delete, rename, reorder, show/hide, lock, opacity, and Normal/Multiply/Screen/Add blending.
 - Per-layer raster caching and a bounded layer count for phone memory.
 - Versioned local project format, automatic save on pause, and PNG export through Android's file picker.
 
