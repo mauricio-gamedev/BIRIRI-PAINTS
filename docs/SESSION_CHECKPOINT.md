@@ -39,3 +39,9 @@ Project: BIRIRI PAINTS
 3. Measure stroke sampling and rendering before adding stabilization and zoom/pan.
 4. Add a persistent layer model and project save/load.
 5. Build the 2D animation timeline only after the drawing foundation is stable.
+
+
+## Startup diagnostics
+- Added a connected Android emulator smoke test that launches MainActivity and confirms the Compose host remains attached.
+- CI captures emulator logcat and test reports, including on failure.
+- Physical-device validation on the target Samsung remains required.
