@@ -170,12 +170,20 @@ class MainActivity : Activity() {
             val uri = data?.data ?: return
             val bitmap = pendingExportBitmap ?: return
             try {
-                contentResolver.openOutputStream(uri)?.use { output ->
-                    bitmap.compress(Bitmap.CompressFormat.PNG, 100, output)
+                val output = contentResolver.openOutputStream(uri, "w")
+                    ?: throw IOException("O destino escolhido não permite gravação.")
+                output.use { stream ->
+                    val written = bitmap.compress(Bitmap.CompressFormat.PNG, 100, stream)
+                    if (!written) throw IOException("O codificador PNG não conseguiu gravar a imagem.")
+                    stream.flush()
                 }
-                Toast.makeText(this, "PNG exportado.", Toast.LENGTH_SHORT).show()
+                Toast.makeText(this, "PNG exportado com sucesso.", Toast.LENGTH_SHORT).show()
             } catch (error: Exception) {
-                Toast.makeText(this, "Falha ao exportar: ${error.localizedMessage}", Toast.LENGTH_LONG).show()
+                Toast.makeText(
+                    this,
+                    "Falha ao exportar: ${error.localizedMessage ?: error.javaClass.simpleName}",
+                    Toast.LENGTH_LONG
+                ).show()
             } finally {
                 bitmap.recycle()
                 pendingExportBitmap = null
