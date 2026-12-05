@@ -80,6 +80,7 @@ class MainActivity : Activity() {
     private var presetButtons = mutableMapOf<BrushKind, TextView>()
     private var toolButtons = mutableMapOf<DrawingSurfaceView.Tool, TextView>()
     private var colorSwatches = mutableListOf<Pair<View, Int>>()
+    private var colorSwatchScroller: HorizontalScrollView? = null
     private var pendingExportBitmap: Bitmap? = null
 
     private val projectsDirectory: File
@@ -489,6 +490,7 @@ class MainActivity : Activity() {
         colors.addView(text("COR", 9f, muted, true, true))
         val colorScroller = HorizontalScrollView(this).apply {
             isHorizontalScrollBarEnabled = false
+            colorSwatchScroller = this
             addView(buildColorSwatches())
         }
         colors.addView(colorScroller, LinearLayout.LayoutParams(0, dp(35), 1f).apply {
@@ -687,8 +689,14 @@ class MainActivity : Activity() {
     }
 
     private fun refreshColorSwatches() {
-        colorSwatches.forEach { (view, color) ->
-            view.background = swatchBackground(color, color == selectedColor)
+        val scroller = colorSwatchScroller
+        if (scroller != null) {
+            scroller.removeAllViews()
+            scroller.addView(buildColorSwatches())
+        } else {
+            colorSwatches.forEach { (view, color) ->
+                view.background = swatchBackground(color, color == selectedColor)
+            }
         }
     }
 
