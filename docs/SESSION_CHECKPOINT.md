@@ -21,6 +21,8 @@ Rebuild the drawing application as a full mobile creative studio inspired by the
 - Portrait AMOLED-black workspace with deep-purple panels and violet accents.
 - Local project gallery: create, open, rename, delete, and timestamp local projects.
 - New-canvas presets: portrait 1800×2400, square 1800×1800, story 1080×1920, landscape 2400×1600.
+- Image import from Android's document picker into a separate embedded raster layer (stored inside the .bpaint file).
+- Eyedropper samples the visible merged canvas and returns to the brush tool.
 - Canvas dimensions are stored in the project file and detected when reopening.
 - Document-coordinate drawing with two-finger pinch zoom and pan.
 - Pen, Pencil, and Marker brush presets.
@@ -49,7 +51,7 @@ Rebuild the drawing application as a full mobile creative studio inspired by the
 
 ## Not yet implemented
 
-- Import/reference images, image-backed layers, eyedropper, flood fill, lasso/magic-wand selection, and transform handles.
+- Flood fill, lasso/magic-wand selection, and transform handles.
 - Smudge, blur, non-destructive filters, blending modes, clipping, alpha lock, and layer folders.
 - Texture/custom brush engine, material library, screen tones, rulers/perspective/symmetry.
 - Vector paths/layers, editable text, manga panels.
