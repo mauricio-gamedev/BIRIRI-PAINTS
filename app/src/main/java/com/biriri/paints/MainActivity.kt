@@ -169,7 +169,7 @@ class MainActivity : Activity() {
                 if (uri == null) {
                     Toast.makeText(this, "O seletor não retornou uma imagem.", Toast.LENGTH_LONG).show()
                 } else {
-                    val permissionFlags = data.flags and Intent.FLAG_GRANT_READ_URI_PERMISSION
+                    val permissionFlags = (data?.flags ?: 0) and Intent.FLAG_GRANT_READ_URI_PERMISSION
                     if (permissionFlags != 0) {
                         runCatching {
                             contentResolver.takePersistableUriPermission(uri, permissionFlags)
