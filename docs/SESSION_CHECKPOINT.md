@@ -55,6 +55,7 @@ Rebuild the drawing application as a full mobile creative studio inspired by the
 - This 0.3.0 creative studio rebuild must pass JVM unit tests and Android debug APK assembly in GitHub Actions.
 - CI intentionally does not use an emulator, per the owner's request.
 - CI caches the Android debug signing key privately with Actions cache so future APKs from this workflow retain the same signing identity; the key is not committed to the public repository.
+- The signing cache was initialized successfully in Android CI run #105; the follow-up run checks that the restored key produces the same APK certificate.
 - Physical-device validation of the new UI and feature set is still required; no claim of 0.3.0 device testing is made here.
 
 ## Not yet implemented
