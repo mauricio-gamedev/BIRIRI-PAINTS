@@ -689,51 +689,136 @@ class MainActivity : Activity() {
     }
 
     private fun buildBrushDock(): View {
+        presetButtons.clear()
+        brushPreviewViews.clear()
+
         val dock = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             setPadding(dp(1), dp(1), dp(1), dp(1))
         }
-
-        val presets = LinearLayout(this).apply {
+        val heading = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
         }
-        presets.addView(text("PREDEFINIÇÕES", 8f, muted, true, true))
-        presets.addView(Space(this), LinearLayout.LayoutParams(0, 1, 1f))
-        addPreset(presets, BrushKind.PEN, "Caneta")
-        addPreset(presets, BrushKind.DIP_PEN_SOFT, "Dip Soft")
-        addPreset(presets, BrushKind.PENCIL, "Lápis")
-        addPreset(presets, BrushKind.FELT_TIP, "Feltro")
-        addPreset(presets, BrushKind.MARKER, "Marcador")
-        addPreset(presets, BrushKind.AIRBRUSH, "Aerógrafo")
-        dock.addView(presets, LinearLayout.LayoutParams(-1, dp(31)))
+        heading.addView(text("BIBLIOTECA DE PINCÉIS", 9.5f, primaryText, true, true),
+            LinearLayout.LayoutParams(0, dp(28), 1f))
+        heading.addView(text("6 opções", 8f, muted, false, true))
+        dock.addView(heading)
 
-        val sizeRow = buildSliderRow("TAMANHO", brushSize.toInt().toString(), 1, 120, brushSize.toInt()) { value ->
+        val brushList = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(0, dp(2), 0, dp(2))
+        }
+        val brushScroll = android.widget.ScrollView(this).apply {
+            isVerticalScrollBarEnabled = false
+            overScrollMode = View.OVER_SCROLL_IF_CONTENT_SCROLLS
+            clipToPadding = false
+            addView(brushList)
+        }
+        val options = listOf(
+            BrushKind.PEN to ("Caneta de tinta" to "Linha limpa e uniforme"),
+            BrushKind.PENCIL to ("Lápis" to "Esboço leve e macio"),
+            BrushKind.DIP_PEN_SOFT to ("Caneta macia" to "Traço com variação suave"),
+            BrushKind.FELT_TIP to ("Caneta de feltro" to "Ponta firme e definida"),
+            BrushKind.MARKER to ("Marcador" to "Cobertura translúcida"),
+            BrushKind.AIRBRUSH to ("Aerógrafo" to "Borda difusa e suave")
+        )
+        options.forEach { (kind, description) ->
+            val row = LinearLayout(this).apply {
+                orientation = LinearLayout.HORIZONTAL
+                gravity = Gravity.CENTER_VERTICAL
+                setPadding(dp(7), dp(5), dp(8), dp(5))
+                background = rounded(
+                    if (brushKind == kind) selectedPanel else Color.argb(88, 22, 16, 32),
+                    dp(10),
+                    if (brushKind == kind) accent else divider,
+                    dp(1)
+                )
+                isClickable = true
+                isFocusable = true
+                contentDescription = "Selecionar ${description.first}"
+                setOnClickListener {
+                    brushKind = kind
+                    refreshPresetButtons()
+                    applyBrushSettings()
+                }
+            }
+            val preview = BrushPreviewView(this).apply {
+                configure(kind, selectedColor, brushSize, brushOpacity)
+                contentDescription = "Prévia do pincel ${description.first}"
+            }
+            brushPreviewViews.add(preview)
+            row.addView(preview, LinearLayout.LayoutParams(dp(122), dp(43)))
+
+            val detail = LinearLayout(this).apply {
+                orientation = LinearLayout.VERTICAL
+                gravity = Gravity.CENTER_VERTICAL
+                setPadding(dp(9), 0, dp(4), 0)
+                addView(text(description.first, 10f, primaryText, true, false))
+                addView(text(description.second, 8f, muted, false, false).apply {
+                    setPadding(0, dp(3), 0, 0)
+                })
+            }
+            row.addView(detail, LinearLayout.LayoutParams(0, -1, 1f))
+            if (brushKind == kind) {
+                row.addView(text("ATIVO", 7f, accentBright, true, true),
+                    LinearLayout.LayoutParams(dp(34), -2))
+            }
+            brushList.addView(row, LinearLayout.LayoutParams(-1, dp(55)).apply {
+                bottomMargin = dp(4)
+            })
+            presetButtons[kind] = row
+        }
+        dock.addView(brushScroll, LinearLayout.LayoutParams(-1, dp(174)))
+
+        val sizeRow = buildSliderRow(
+            "ESPESSURA",
+            "${brushSize.toInt()} px",
+            1,
+            120,
+            brushSize.toInt()
+        ) { value ->
             brushSize = value.toFloat()
-            sizeValue?.text = brushSize.toInt().toString()
+            sizeValue?.text = "$value px"
             applyBrushSettings()
         }
         sizeValue = sizeRow.second
         dock.addView(sizeRow.first, LinearLayout.LayoutParams(-1, dp(39)))
 
-        val opacityRow = buildSliderRow("OPACIDADE", "100%", 5, 100, (brushOpacity * 100).toInt()) { value ->
+        val opacityRow = buildSliderRow(
+            "OPACIDADE",
+            "${(brushOpacity * 100).toInt()}%",
+            1,
+            100,
+            (brushOpacity * 100).toInt()
+        ) { value ->
             brushOpacity = value / 100f
-            opacityValue?.text = "${(brushOpacity * 100).toInt()}%"
+            opacityValue?.text = "$value%"
             applyBrushSettings()
         }
         opacityValue = opacityRow.second
         dock.addView(opacityRow.first, LinearLayout.LayoutParams(-1, dp(39)))
 
-        val stabilizerRow = buildSliderRow("ESTABILIZADOR", stabilizer.toInt().toString(), 0, 100, stabilizer.toInt()) { value ->
+        val advancedContent = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            visibility = View.GONE
+        }
+        val stabilizerRow = buildSliderRow(
+            "ESTABILIZADOR",
+            stabilizer.toInt().toString(),
+            0,
+            100,
+            stabilizer.toInt()
+        ) { value ->
             stabilizer = value.toFloat()
             stabilizerValue?.text = value.toString()
             applyBrushSettings()
         }
         stabilizerValue = stabilizerRow.second
-        dock.addView(stabilizerRow.first, LinearLayout.LayoutParams(-1, dp(39)))
+        advancedContent.addView(stabilizerRow.first, LinearLayout.LayoutParams(-1, dp(38)))
 
         val correctionRow = buildSliderRow(
-            "CORREÇÃO EM MOVIMENTOS RÁPIDOS",
+            "CORREÇÃO RÁPIDA",
             fastStrokeCorrection.toInt().toString(),
             0,
             100,
@@ -744,20 +829,41 @@ class MainActivity : Activity() {
             applyBrushSettings()
         }
         fastCorrectionValue = correctionRow.second
-        dock.addView(correctionRow.first, LinearLayout.LayoutParams(-1, dp(39)))
+        advancedContent.addView(correctionRow.first, LinearLayout.LayoutParams(-1, dp(38)))
 
         val pressureRow = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
+            setPadding(dp(2), dp(2), dp(2), 0)
         }
-        pressureRow.addView(text("PRESSÃO DA CANETA", 8f, muted, true, true),
+        pressureRow.addView(text("Pressão da caneta", 8.5f, muted, true, false),
             LinearLayout.LayoutParams(0, dp(30), 1f))
-        pressureRow.addView(iconButton(if (pressureEnabled) "ATIVA" else "DESATIVADA", "Alternar pressão") {
+        val pressureButton = iconButton(if (pressureEnabled) "ATIVA" else "DESATIVADA", "Alternar pressão") {
             pressureEnabled = !pressureEnabled
             (it as TextView).text = if (pressureEnabled) "ATIVA" else "DESATIVADA"
             applyBrushSettings()
-        }, LinearLayout.LayoutParams(dp(76), dp(29)))
-        dock.addView(pressureRow, LinearLayout.LayoutParams(-1, dp(31)))
+        }
+        pressureRow.addView(pressureButton, LinearLayout.LayoutParams(dp(88), dp(29)))
+        advancedContent.addView(pressureRow)
+
+        val advancedToggle = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            isClickable = true
+            isFocusable = true
+            contentDescription = "Mostrar ajustes avançados do pincel"
+            addView(text("Ajustes avançados", 8.5f, accentBright, true, false),
+                LinearLayout.LayoutParams(0, dp(30), 1f))
+            addView(text("＋", 13f, accentBright, true, false))
+            setOnClickListener {
+                val expanded = advancedContent.visibility != View.VISIBLE
+                advancedContent.visibility = if (expanded) View.VISIBLE else View.GONE
+                (getChildAt(1) as? TextView)?.text = if (expanded) "−" else "＋"
+                contentDescription = if (expanded) "Ocultar ajustes avançados do pincel" else "Mostrar ajustes avançados do pincel"
+            }
+        }
+        dock.addView(advancedToggle)
+        dock.addView(advancedContent)
         return dock
     }
 
@@ -809,10 +915,10 @@ class MainActivity : Activity() {
     private fun toggleEditorDock(section: String) {
         val activeLayerIsSelection = drawingSurface?.layerInfo()
             ?.firstOrNull { it.isCurrent }?.isSelectionLayer == true
-        if (section == "COLOR" && activeLayerIsSelection) {
+        if ((section == "COLOR" || section == "BRUSH") && activeLayerIsSelection) {
             Toast.makeText(
                 this,
-                "A Camada de Seleção usa uma máscara azul, não uma cor de desenho.",
+                "Selecione uma camada de arte para escolher pincéis, cores e pintar.",
                 Toast.LENGTH_LONG
             ).show()
             return
@@ -833,7 +939,7 @@ class MainActivity : Activity() {
                 buildColorDock()
             }
             else -> {
-                editorDockTitle?.text = "PROPRIEDADES DO PINCEL"
+                editorDockTitle?.text = "BIBLIOTECA DE PINCÉIS"
                 buildBrushDock()
             }
         }
@@ -1026,32 +1132,34 @@ class MainActivity : Activity() {
     }
 
     private fun refreshToolButtons() {
-        toolButtons.forEach { (tool, view) ->
-            val parent = view.parent as? LinearLayout ?: return@forEach
+        toolButtons.forEach { (tool, iconView) ->
+            val row = iconView.parent as? LinearLayout ?: return@forEach
             val selected = selectedTool == tool
-            parent.background = rounded(
-                if (selected) selectedPanel else panel,
-                dp(10),
+            row.background = rounded(
+                if (selected) Color.argb(236, 51, 31, 78) else Color.argb(88, 22, 16, 32),
+                dp(11),
                 if (selected) accent else divider,
                 dp(1)
             )
-            view.setTextColor(if (selected) accentBright else primaryText)
-            for (i in 1 until parent.childCount) {
-                (parent.getChildAt(i) as? TextView)?.setTextColor(if (selected) accentBright else primaryText)
-            }
+            iconView.setTintColor(if (selected) accentBright else 0xFFE7DFF0.toInt())
+            (row.getChildAt(1) as? TextView)?.setTextColor(
+                if (selected) accentBright else 0xFFB7A9C7.toInt()
+            )
         }
     }
 
     private fun refreshPresetButtons() {
-        presetButtons.forEach { (kind, view) ->
+        presetButtons.forEach { (kind, row) ->
             val selected = brushKind == kind
-            view.setTextColor(if (selected) accentBright else primaryText)
-            view.background = rounded(
-                if (selected) selectedPanel else elevatedPanel,
-                dp(8),
+            row.background = rounded(
+                if (selected) selectedPanel else Color.argb(88, 22, 16, 32),
+                dp(10),
                 if (selected) accent else divider,
                 dp(1)
             )
+        }
+        brushPreviewViews.forEach { preview ->
+            preview.configure(brushKind, selectedColor, brushSize, brushOpacity)
         }
     }
 
@@ -1084,6 +1192,7 @@ class MainActivity : Activity() {
             surface.brushSettings = currentBrushSettings()
             surface.selectedTool = selectedTool
         }
+        refreshPresetButtons()
     }
 
     private fun refreshDocumentStatus() {
