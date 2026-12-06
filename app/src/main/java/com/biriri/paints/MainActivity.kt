@@ -90,7 +90,7 @@ class MainActivity : Activity() {
     private var fastCorrectionValue: TextView? = null
     private var presetButtons = mutableMapOf<BrushKind, View>()
     private var toolButtons = mutableMapOf<DrawingSurfaceView.Tool, StudioIconView>()
-    private val brushPreviewViews = mutableListOf<BrushPreviewView>()
+    private val brushPreviewViews = mutableListOf<Pair<BrushKind, BrushPreviewView>>()
     private var colorSwatches = mutableListOf<Pair<View, Int>>()
     private var colorSwatchScroller: HorizontalScrollView? = null
     private var pendingExportBitmap: Bitmap? = null
@@ -450,6 +450,7 @@ class MainActivity : Activity() {
     private fun buildStudio(loadExisting: Boolean = false): View {
         toolButtons.clear()
         presetButtons.clear()
+        brushPreviewViews.clear()
         colorSwatches.clear()
         colorSwatchScroller = null
         activeEditorDock = null
@@ -747,7 +748,7 @@ class MainActivity : Activity() {
                 configure(kind, selectedColor, brushSize, brushOpacity)
                 contentDescription = "Prévia do pincel ${description.first}"
             }
-            brushPreviewViews.add(preview)
+            brushPreviewViews.add(kind to preview)
             row.addView(preview, LinearLayout.LayoutParams(dp(122), dp(43)))
 
             val detail = LinearLayout(this).apply {
@@ -1158,8 +1159,8 @@ class MainActivity : Activity() {
                 dp(1)
             )
         }
-        brushPreviewViews.forEach { preview ->
-            preview.configure(brushKind, selectedColor, brushSize, brushOpacity)
+        brushPreviewViews.forEach { (kind, preview) ->
+            preview.configure(kind, selectedColor, brushSize, brushOpacity)
         }
     }
 
