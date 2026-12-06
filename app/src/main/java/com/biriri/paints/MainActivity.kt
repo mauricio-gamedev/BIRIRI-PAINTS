@@ -91,6 +91,7 @@ class MainActivity : Activity() {
     private var presetButtons = mutableMapOf<BrushKind, View>()
     private var toolButtons = mutableMapOf<DrawingSurfaceView.Tool, StudioIconView>()
     private val brushPreviewViews = mutableListOf<Pair<BrushKind, BrushPreviewView>>()
+    private val brushActiveIndicators = mutableMapOf<BrushKind, TextView>()
     private var colorSwatches = mutableListOf<Pair<View, Int>>()
     private var colorSwatchScroller: HorizontalScrollView? = null
     private var pendingExportBitmap: Bitmap? = null
@@ -692,6 +693,7 @@ class MainActivity : Activity() {
     private fun buildBrushDock(): View {
         presetButtons.clear()
         brushPreviewViews.clear()
+        brushActiveIndicators.clear()
 
         val dock = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
@@ -761,10 +763,12 @@ class MainActivity : Activity() {
                 })
             }
             row.addView(detail, LinearLayout.LayoutParams(0, -1, 1f))
-            if (brushKind == kind) {
-                row.addView(text("ATIVO", 7f, accentBright, true, true),
-                    LinearLayout.LayoutParams(dp(34), -2))
+            val activeIndicator = text("ATIVO", 7f, accentBright, true, true).apply {
+                gravity = Gravity.CENTER
+                visibility = if (brushKind == kind) View.VISIBLE else View.GONE
             }
+            row.addView(activeIndicator, LinearLayout.LayoutParams(dp(34), -2))
+            brushActiveIndicators[kind] = activeIndicator
             brushList.addView(row, LinearLayout.LayoutParams(-1, dp(55)).apply {
                 bottomMargin = dp(4)
             })
@@ -1158,6 +1162,7 @@ class MainActivity : Activity() {
                 if (selected) accent else divider,
                 dp(1)
             )
+            brushActiveIndicators[kind]?.visibility = if (selected) View.VISIBLE else View.GONE
         }
         brushPreviewViews.forEach { (kind, preview) ->
             preview.configure(kind, selectedColor, brushSize, brushOpacity)
