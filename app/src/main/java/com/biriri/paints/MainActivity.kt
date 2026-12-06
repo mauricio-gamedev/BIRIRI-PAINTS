@@ -251,7 +251,7 @@ class MainActivity : Activity() {
             clipChildren = true
         }
         root.addView(
-            AnimatedWallpaperView(this, R.raw.home_wallpaper).apply { alpha = 0.44f },
+            AnimatedWallpaperView(this).apply { alpha = 0.44f },
             FrameLayout.LayoutParams(-1, -1)
         )
         root.addView(
