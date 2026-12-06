@@ -249,11 +249,11 @@ class MainActivity : Activity() {
             setBackgroundColor(bg)
             clipChildren = true
         }
-        content.addView(
+        root.addView(
             AnimatedWallpaperView(this, R.raw.home_wallpaper).apply { alpha = 0.44f },
             FrameLayout.LayoutParams(-1, -1)
         )
-        content.addView(
+        root.addView(
             View(this).apply {
                 background = GradientDrawable(
                     GradientDrawable.Orientation.TOP_BOTTOM,
@@ -290,8 +290,9 @@ class MainActivity : Activity() {
             addView(text("ATELIÊ DIGITAL  /  ESTÚDIO DE ILUSTRAÇÃO", 7.5f, muted, false, true))
         }
         brandRow.addView(brandTitle, LinearLayout.LayoutParams(0, -2, 1f))
-        brandRow.addView(iconButton("⋯", "Preferências") { showPreferencesDialog() },
-            LinearLayout.LayoutParams(dp(42), dp(42)))
+        brandRow.addView(studioIconButton(StudioIcon.MORE, "Preferências") {
+            showPreferencesDialog()
+        }, LinearLayout.LayoutParams(dp(44), dp(44)))
         content.addView(brandRow)
 
         content.addView(text("Seu ateliê digital.", 24f, primaryText, true, false).apply {
