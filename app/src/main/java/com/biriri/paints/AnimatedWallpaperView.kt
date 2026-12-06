@@ -13,17 +13,29 @@ import kotlin.math.max
 
 /**
  * Displays the supplied sakura wallpaper as a subtle full-screen, looping
- * backdrop. Animated WebP keeps the original 10 fps motion at a fraction of
- * the source GIF's size. Older Android versions gracefully show frame one.
+ * backdrop. The original GIF is stored as small text parts to keep the
+ * repository's file API UTF-8-only; the parts are joined and decoded at runtime.
+ * Android 9+ animates the WebP; older versions show the first decoded frame.
  */
 class AnimatedWallpaperView(
-    context: Context,
-    resourceId: Int
+    context: Context
 ) : View(context) {
     private val wallpaper: Drawable
 
     init {
-        val bytes = resources.openRawResource(resourceId).use { it.readBytes() }
+        val encoded = assets.list("wallpaper_parts")
+            ?.filter { it.endsWith(".b64", ignoreCase = true) }
+            ?.sorted()
+            ?.joinToString(separator = "") { name ->
+                assets.open("wallpaper_parts/$name").bufferedReader(Charsets.US_ASCII).use { it.readText().trim() }
+            }
+            ?.takeIf { it.isNotBlank() }
+            ?: throw IllegalStateException("O papel de parede animado não foi encontrado.")
+        val bytes = try {
+            android.util.Base64.decode(encoded, android.util.Base64.NO_WRAP)
+        } catch (error: IllegalArgumentException) {
+            throw IllegalStateException("O arquivo do papel de parede está inválido.", error)
+        }
         wallpaper = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
             ImageDecoder.decodeDrawable(ImageDecoder.createSource(java.nio.ByteBuffer.wrap(bytes)))
         } else {
