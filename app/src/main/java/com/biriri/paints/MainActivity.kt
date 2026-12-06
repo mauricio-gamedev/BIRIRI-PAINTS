@@ -516,7 +516,7 @@ class MainActivity : Activity() {
             rightMargin = dp(8)
         })
 
-        val railToggle = iconButton("☷", "Mostrar ferramentas") {
+        val railToggle = studioIconButton(StudioIcon.TOOLS, "Mostrar ferramentas") {
             setToolRailExpanded(!toolRailExpanded)
         }.apply {
             elevation = dp(14).toFloat()
@@ -576,7 +576,7 @@ class MainActivity : Activity() {
     private fun setToolRailExpanded(expanded: Boolean) {
         toolRailExpanded = expanded
         toolSelectorContainer?.visibility = if (expanded) View.VISIBLE else View.GONE
-        toolRailToggle?.text = if (expanded) "×" else "☷"
+        toolRailToggle?.setIcon(if (expanded) StudioIcon.CLOSE else StudioIcon.TOOLS)
         toolRailToggle?.contentDescription = if (expanded) "Ocultar ferramentas" else "Mostrar ferramentas"
     }
 
@@ -585,7 +585,7 @@ class MainActivity : Activity() {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
         }
-        row.addView(iconButton("‹", "Voltar para projetos") {
+        row.addView(studioIconButton(StudioIcon.BACK, "Voltar para projetos") {
             saveProject(silent = true)
             detachReferenceWindow()
             drawingSurface = null
@@ -615,11 +615,11 @@ class MainActivity : Activity() {
             drawingSurface?.resetViewport()
         }
         row.addView(zoomLabel, LinearLayout.LayoutParams(dp(78), dp(35)))
-        row.addView(iconButton("↶", "Desfazer") { drawingSurface?.undo() },
+        row.addView(studioIconButton(StudioIcon.UNDO, "Desfazer") { drawingSurface?.undo() },
             LinearLayout.LayoutParams(dp(34), dp(35)))
-        row.addView(iconButton("↷", "Refazer") { drawingSurface?.redo() },
+        row.addView(studioIconButton(StudioIcon.REDO, "Refazer") { drawingSurface?.redo() },
             LinearLayout.LayoutParams(dp(34), dp(35)))
-        row.addView(iconButton("⋯", "Mais opções") { showEditorMenu(it) },
+        row.addView(studioIconButton(StudioIcon.MORE, "Mais opções") { showEditorMenu(it) },
             LinearLayout.LayoutParams(dp(34), dp(35)))
         return row
     }
@@ -629,21 +629,21 @@ class MainActivity : Activity() {
             isVerticalScrollBarEnabled = false
             clipToPadding = false
             isFillViewport = false
-            background = rounded(Color.argb(204, 13, 9, 20), dp(11), Color.argb(100, 149, 101, 234), dp(1))
+            background = rounded(Color.argb(218, 13, 9, 20), dp(14), Color.argb(120, 149, 101, 234), dp(1))
             overScrollMode = View.OVER_SCROLL_IF_CONTENT_SCROLLS
+            setPadding(dp(3), dp(5), dp(3), dp(5))
         }
         val rail = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             gravity = Gravity.TOP or Gravity.CENTER_HORIZONTAL
-            setPadding(dp(3), dp(5), dp(3), dp(5))
         }
-        addTool(rail, DrawingSurfaceView.Tool.BRUSH, "✎", "Pincel")
-        addTool(rail, DrawingSurfaceView.Tool.ERASER, "⌫", "Borracha")
-        addTool(rail, DrawingSurfaceView.Tool.LINE, "／", "Linha")
-        addTool(rail, DrawingSurfaceView.Tool.RECTANGLE, "□", "Retângulo")
-        addTool(rail, DrawingSurfaceView.Tool.ELLIPSE, "○", "Elipse")
-        addTool(rail, DrawingSurfaceView.Tool.EYEDROPPER, "◉", "Conta-gotas")
-        addTool(rail, DrawingSurfaceView.Tool.FILL, "▨", "Preencher")
+        addTool(rail, DrawingSurfaceView.Tool.BRUSH, StudioIcon.BRUSH, "Pincel")
+        addTool(rail, DrawingSurfaceView.Tool.ERASER, StudioIcon.ERASER, "Borracha")
+        addTool(rail, DrawingSurfaceView.Tool.LINE, StudioIcon.LINE, "Linha")
+        addTool(rail, DrawingSurfaceView.Tool.RECTANGLE, StudioIcon.RECTANGLE, "Retângulo")
+        addTool(rail, DrawingSurfaceView.Tool.ELLIPSE, StudioIcon.ELLIPSE, "Elipse")
+        addTool(rail, DrawingSurfaceView.Tool.EYEDROPPER, StudioIcon.EYEDROPPER, "Conta-gotas")
+        addTool(rail, DrawingSurfaceView.Tool.FILL, StudioIcon.BUCKET, "Preencher")
         scroll.addView(rail, ViewGroup.LayoutParams(-1, -2))
         return scroll
     }
@@ -651,15 +651,15 @@ class MainActivity : Activity() {
     private fun addTool(
         rail: LinearLayout,
         tool: DrawingSurfaceView.Tool,
-        glyph: String,
+        icon: StudioIcon,
         name: String
     ) {
         val tile = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             gravity = Gravity.CENTER
             background = rounded(
-                if (selectedTool == tool) Color.argb(225, 42, 27, 62) else Color.argb(95, 22, 16, 32),
-                dp(9),
+                if (selectedTool == tool) Color.argb(236, 51, 31, 78) else Color.argb(88, 22, 16, 32),
+                dp(11),
                 if (selectedTool == tool) accent else Color.TRANSPARENT,
                 if (selectedTool == tool) dp(1) else 0
             )
@@ -672,18 +672,20 @@ class MainActivity : Activity() {
                 refreshToolButtons()
             }
         }
-        val icon = text(glyph, 18f, if (selectedTool == tool) accentBright else primaryText, true, false).apply {
-            gravity = Gravity.CENTER
-        }
-        tile.addView(icon, LinearLayout.LayoutParams(-1, dp(29)))
-        tile.addView(text(name, 6.5f, if (selectedTool == tool) accentBright else muted, true, false).apply {
+        val iconView = StudioIconView(
+            this,
+            icon,
+            if (selectedTool == tool) accentBright else 0xFFE7DFF0.toInt()
+        )
+        tile.addView(iconView, LinearLayout.LayoutParams(dp(27), dp(27)))
+        tile.addView(text(name, 8f, if (selectedTool == tool) accentBright else 0xFFB7A9C7.toInt(), true, false).apply {
             gravity = Gravity.CENTER
             maxLines = 1
-        }, LinearLayout.LayoutParams(-1, dp(15)))
-        rail.addView(tile, LinearLayout.LayoutParams(-1, dp(49)).apply {
-            bottomMargin = dp(4)
+        }, LinearLayout.LayoutParams(-1, dp(19)))
+        rail.addView(tile, LinearLayout.LayoutParams(-1, dp(58)).apply {
+            bottomMargin = dp(5)
         })
-        toolButtons[tool] = icon
+        toolButtons[tool] = iconView
     }
 
     private fun buildBrushDock(): View {
@@ -851,64 +853,69 @@ class MainActivity : Activity() {
         val bar = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER
-            background = rounded(Color.argb(216, 13, 9, 20), dp(12), Color.argb(86, 149, 101, 234), dp(1))
-            setPadding(dp(3), dp(3), dp(3), dp(3))
+            background = rounded(Color.argb(228, 13, 9, 20), dp(15), Color.argb(110, 149, 101, 234), dp(1))
+            setPadding(dp(4), dp(4), dp(4), dp(4))
         }
-        bar.addView(bottomAction("☷", "Pincel") { toggleEditorDock("BRUSH") },
+        bar.addView(bottomAction(StudioIcon.BRUSH, "Pincéis") { toggleEditorDock("BRUSH") },
             LinearLayout.LayoutParams(0, -1, 1f))
-        bar.addView(bottomAction("◉", "Cores") { toggleEditorDock("COLOR") },
+        bar.addView(bottomAction(StudioIcon.PALETTE, "Cores") { toggleEditorDock("COLOR") },
             LinearLayout.LayoutParams(0, -1, 1f))
-        bar.addView(bottomAction("▤", "Camadas") { showLayersDialog() },
+        bar.addView(bottomAction(StudioIcon.LAYERS, "Camadas") { showLayersDialog() },
             LinearLayout.LayoutParams(0, -1, 1f))
-        bar.addView(bottomAction("▧", "Importar") { startImageImport() },
+        bar.addView(bottomAction(StudioIcon.IMPORT, "Importar") { startImageImport() },
             LinearLayout.LayoutParams(0, -1, 1f))
-        bar.addView(bottomAction("↓", "Salvar") { saveProject(silent = false) },
-            LinearLayout.LayoutParams(0, -1, 1f))
-        bar.addView(bottomAction("◎", "Referência") { toggleReferenceWindow() },
-            LinearLayout.LayoutParams(0, -1, 1f))
-        bar.addView(bottomAction("⇧", "Exportar") { beginPngExport() },
+        bar.addView(bottomAction(StudioIcon.MORE, "Mais") { showQuickActionsMenu(it) },
             LinearLayout.LayoutParams(0, -1, 1f))
         return bar
     }
 
-    private fun bottomAction(glyph: String, label: String, action: () -> Unit): View {
+    private fun bottomAction(icon: StudioIcon, label: String, action: (View) -> Unit): View {
         return LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             gravity = Gravity.CENTER
-            background = rounded(Color.argb(118, 22, 16, 32), dp(8))
+            background = rounded(Color.argb(92, 22, 16, 32), dp(10))
             isClickable = true
             isFocusable = true
             contentDescription = label
-            setOnClickListener { action() }
-            addView(text(glyph, 16f, accentBright, true, false).apply {
+            setOnClickListener { action(it) }
+            addView(StudioIconView(this@MainActivity, icon, accentBright),
+                LinearLayout.LayoutParams(dp(24), dp(24)))
+            addView(text(label, 8.5f, primaryText, true, false).apply {
                 gravity = Gravity.CENTER
-            }, LinearLayout.LayoutParams(-1, dp(25)))
-            addView(text(label, 7f, primaryText, true, false).apply {
-                gravity = Gravity.CENTER
-            }, LinearLayout.LayoutParams(-1, dp(14)))
+                maxLines = 1
+            }, LinearLayout.LayoutParams(-1, dp(15)))
         }
     }
 
-    private fun addPreset(row: LinearLayout, kind: BrushKind, name: String) {
-        val button = text(name, 9f, if (brushKind == kind) accentBright else primaryText, true, false).apply {
-            gravity = Gravity.CENTER
-            background = rounded(
-                if (brushKind == kind) selectedPanel else elevatedPanel,
-                dp(8),
-                if (brushKind == kind) accent else divider,
-                dp(1)
-            )
-            setPadding(dp(8), 0, dp(8), 0)
-            setOnClickListener {
-                brushKind = kind
-                refreshPresetButtons()
-                applyBrushSettings()
-            }
+    private fun showQuickActionsMenu(anchor: View) {
+        val menu = PopupMenu(this, anchor)
+        menu.menu.add("Salvar projeto").setOnMenuItemClickListener {
+            saveProject(silent = false)
+            true
         }
-        row.addView(button, LinearLayout.LayoutParams(-2, dp(27)).apply {
-            leftMargin = dp(4)
-        })
-        presetButtons[kind] = button
+        menu.menu.add("Imagem de referência").setOnMenuItemClickListener {
+            toggleReferenceWindow()
+            true
+        }
+        menu.menu.add("Exportar PNG").setOnMenuItemClickListener {
+            beginPngExport()
+            true
+        }
+        menu.show()
+    }
+
+    private fun studioIconButton(
+        icon: StudioIcon,
+        description: String,
+        action: (View) -> Unit
+    ): StudioIconView {
+        return StudioIconView(this, icon, primaryText).apply {
+            background = rounded(elevatedPanel, dp(11), divider, dp(1))
+            contentDescription = description
+            isClickable = true
+            isFocusable = true
+            setOnClickListener { action(it) }
+        }
     }
 
     private fun buildSliderRow(
