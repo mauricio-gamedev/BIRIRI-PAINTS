@@ -1395,33 +1395,42 @@ class DrawingSurfaceView(
 
         val scale = documentScale().coerceAtLeast(0.0001f)
         val dashPx = dp(7f)
-        val gapPx = dp(5f)
+        val gapPx = dp(6f)
         val dash = dashPx / scale
         val gap = gapPx / scale
-        val phase = ((SystemClock.uptimeMillis() / 28f) % (dashPx + gapPx)) / scale
-        val strokeWidth = dp(1.2f) / scale
+        val travel = ((SystemClock.uptimeMillis() / 95f) % (dashPx + gapPx)) / scale
+        val strokeWidth = dp(1.45f) / scale
 
+        // A continuous contour keeps DashPathEffect phase stable around corners.
+        // White is drawn first so the black segment remains legible on light/dark art.
+        val whitePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = android.graphics.Color.WHITE
+            style = Paint.Style.STROKE
+            this.strokeWidth = strokeWidth + dp(0.55f) / scale
+            strokeCap = Paint.Cap.ROUND
+            strokeJoin = Paint.Join.ROUND
+            pathEffect = DashPathEffect(floatArrayOf(dash, gap), travel + dash)
+        }
         val blackPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
             color = android.graphics.Color.BLACK
             style = Paint.Style.STROKE
             this.strokeWidth = strokeWidth
-            pathEffect = DashPathEffect(floatArrayOf(dash, gap), phase)
+            strokeCap = Paint.Cap.ROUND
+            strokeJoin = Paint.Join.ROUND
+            pathEffect = DashPathEffect(floatArrayOf(dash, gap), travel)
         }
-        val whitePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            color = android.graphics.Color.WHITE
-            style = Paint.Style.STROKE
-            this.strokeWidth = strokeWidth
-            pathEffect = DashPathEffect(floatArrayOf(dash, gap), phase + dash)
-        }
-        canvas.drawPath(path, blackPaint)
         canvas.drawPath(path, whitePaint)
-        postInvalidateOnAnimation()
+        canvas.drawPath(path, blackPaint)
+
+        // 8–11 updates per second are enough for the marching effect and avoid
+        // the high-frequency redraw that made the previous outline appear to flicker.
+        postInvalidateDelayed(95L)
     }
 
     /**
-     * Builds a low-memory marching-ants outline from the alpha mask stored in
-     * the Selection Layer. Horizontal and vertical boundary runs stay connected
-     * so the dash pattern remains visible at every zoom level.
+     * Converts the alpha mask into connected contour loops. The previous
+     * implementation emitted independent horizontal/vertical fragments; every
+     * fragment restarted its dash phase, creating speckled, broken outlines.
      */
     private fun selectionOutlinePath(layer: DrawingLayer): Path {
         val cached = selectionOutlineCache
@@ -1441,61 +1450,96 @@ class DrawingSurfaceView(
 
         fun selected(x: Int, y: Int): Boolean {
             if (x !in 0 until sampleWidth || y !in 0 until sampleHeight) return false
-            return android.graphics.Color.alpha(pixels[y * sampleWidth + x]) >= 24
+            return android.graphics.Color.alpha(pixels[y * sampleWidth + x]) >= 112
+        }
+
+        data class BoundaryEdge(
+            val start: Int,
+            val end: Int,
+            val startX: Int,
+            val startY: Int,
+            val endX: Int,
+            val endY: Int,
+            val direction: Int
+        )
+
+        val vertexWidth = sampleWidth + 1
+        fun vertex(x: Int, y: Int): Int = y * vertexWidth + x
+        val edges = ArrayList<BoundaryEdge>()
+        val outgoing = HashMap<Int, MutableList<Int>>()
+
+        fun addEdge(x1: Int, y1: Int, x2: Int, y2: Int, direction: Int) {
+            val startVertex = vertex(x1, y1)
+            val endVertex = vertex(x2, y2)
+            val index = edges.size
+            edges.add(
+                BoundaryEdge(
+                    startVertex, endVertex,
+                    x1, y1, x2, y2,
+                    direction
+                )
+            )
+            outgoing.getOrPut(startVertex) { ArrayList(1) }.add(index)
+        }
+
+        // Every edge is oriented clockwise around selected pixels. Shared edges
+        // between adjacent selected pixels are omitted, so the result is a true
+        // outside/inside contour rather than a collection of brush centerlines.
+        for (y in 0 until sampleHeight) {
+            for (x in 0 until sampleWidth) {
+                if (!selected(x, y)) continue
+                if (!selected(x, y - 1)) addEdge(x, y, x + 1, y, 0) // east
+                if (!selected(x + 1, y)) addEdge(x + 1, y, x + 1, y + 1, 1) // south
+                if (!selected(x, y + 1)) addEdge(x + 1, y + 1, x, y + 1, 2) // west
+                if (!selected(x - 1, y)) addEdge(x, y + 1, x, y, 3) // north
+            }
         }
 
         val path = Path()
-        // Top and bottom edges: combine contiguous pixels into long segments.
-        for (y in 0 until sampleHeight) {
-            var x = 0
-            while (x < sampleWidth) {
-                if (selected(x, y) && !selected(x, y - 1)) {
-                    val start = x
-                    x++
-                    while (x < sampleWidth && selected(x, y) && !selected(x, y - 1)) x++
-                    path.moveTo(start.toFloat(), y.toFloat())
-                    path.lineTo(x.toFloat(), y.toFloat())
-                } else {
-                    x++
+        if (edges.isNotEmpty()) {
+            val used = BooleanArray(edges.size)
+
+            fun nextEdge(endVertex: Int, incomingDirection: Int): Int {
+                val candidates = outgoing[endVertex] ?: return -1
+                var bestIndex = -1
+                var bestScore = Int.MAX_VALUE
+                for (candidateIndex in candidates) {
+                    if (used[candidateIndex]) continue
+                    val turn = (edges[candidateIndex].direction - incomingDirection + 4) % 4
+                    // At a diagonal touch, keep the two outlines separate by
+                    // following the tightest clockwise continuation first.
+                    val score = when (turn) {
+                        1 -> 0 // right
+                        0 -> 1 // straight
+                        3 -> 2 // left
+                        else -> 3
+                    }
+                    if (score < bestScore) {
+                        bestScore = score
+                        bestIndex = candidateIndex
+                    }
                 }
+                return bestIndex
             }
-            x = 0
-            while (x < sampleWidth) {
-                if (selected(x, y) && !selected(x, y + 1)) {
-                    val start = x
-                    x++
-                    while (x < sampleWidth && selected(x, y) && !selected(x, y + 1)) x++
-                    path.moveTo(start.toFloat(), (y + 1).toFloat())
-                    path.lineTo(x.toFloat(), (y + 1).toFloat())
-                } else {
-                    x++
-                }
-            }
-        }
-        // Left and right edges: combine vertical runs.
-        for (x in 0 until sampleWidth) {
-            var y = 0
-            while (y < sampleHeight) {
-                if (selected(x, y) && !selected(x - 1, y)) {
-                    val start = y
-                    y++
-                    while (y < sampleHeight && selected(x, y) && !selected(x - 1, y)) y++
-                    path.moveTo(x.toFloat(), start.toFloat())
-                    path.lineTo(x.toFloat(), y.toFloat())
-                } else {
-                    y++
-                }
-            }
-            y = 0
-            while (y < sampleHeight) {
-                if (selected(x, y) && !selected(x + 1, y)) {
-                    val start = y
-                    y++
-                    while (y < sampleHeight && selected(x, y) && !selected(x + 1, y)) y++
-                    path.moveTo((x + 1).toFloat(), start.toFloat())
-                    path.lineTo((x + 1).toFloat(), y.toFloat())
-                } else {
-                    y++
+
+            for (firstIndex in edges.indices) {
+                if (used[firstIndex]) continue
+                val first = edges[firstIndex]
+                path.moveTo(first.startX.toFloat(), first.startY.toFloat())
+                var currentIndex = firstIndex
+                var guard = 0
+                while (guard++ <= edges.size) {
+                    if (used[currentIndex]) break
+                    val edge = edges[currentIndex]
+                    used[currentIndex] = true
+                    path.lineTo(edge.endX.toFloat(), edge.endY.toFloat())
+                    if (edge.end == first.start) {
+                        path.close()
+                        break
+                    }
+                    val next = nextEdge(edge.end, edge.direction)
+                    if (next < 0) break
+                    currentIndex = next
                 }
             }
         }
