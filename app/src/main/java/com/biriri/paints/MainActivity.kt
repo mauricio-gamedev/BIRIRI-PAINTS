@@ -333,6 +333,10 @@ class MainActivity : Activity() {
             topMargin = dp(22)
         })
 
+        val projectFiles = projectsDirectory.listFiles { file ->
+            file.isFile && file.extension.equals("bpaint", ignoreCase = true)
+        }?.sortedByDescending { it.lastModified() }.orEmpty()
+
         val projectsHeader = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
@@ -351,10 +355,6 @@ class MainActivity : Activity() {
         val projectList = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
         }
-        val projectFiles = projectsDirectory.listFiles { file ->
-            file.isFile && file.extension.equals("bpaint", ignoreCase = true)
-        }?.sortedByDescending { it.lastModified() }.orEmpty()
-
         if (projectFiles.isEmpty()) {
             val empty = LinearLayout(this).apply {
                 orientation = LinearLayout.VERTICAL
