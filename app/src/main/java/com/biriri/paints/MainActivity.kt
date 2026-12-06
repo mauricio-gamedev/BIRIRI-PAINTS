@@ -88,8 +88,9 @@ class MainActivity : Activity() {
     private var opacityValue: TextView? = null
     private var stabilizerValue: TextView? = null
     private var fastCorrectionValue: TextView? = null
-    private var presetButtons = mutableMapOf<BrushKind, TextView>()
-    private var toolButtons = mutableMapOf<DrawingSurfaceView.Tool, TextView>()
+    private var presetButtons = mutableMapOf<BrushKind, View>()
+    private var toolButtons = mutableMapOf<DrawingSurfaceView.Tool, StudioIconView>()
+    private val brushPreviewViews = mutableListOf<BrushPreviewView>()
     private var colorSwatches = mutableListOf<Pair<View, Int>>()
     private var colorSwatchScroller: HorizontalScrollView? = null
     private var pendingExportBitmap: Bitmap? = null
@@ -101,7 +102,7 @@ class MainActivity : Activity() {
     private var activeColorHex: TextView? = null
     private var studioRootFrame: FrameLayout? = null
     private var toolSelectorContainer: View? = null
-    private var toolRailToggle: TextView? = null
+    private var toolRailToggle: StudioIconView? = null
     private var toolRailExpanded = false
     private var referenceWindow: View? = null
     private var referenceBitmap: Bitmap? = null
@@ -244,60 +245,102 @@ class MainActivity : Activity() {
     }
 
     private fun buildGallery(): View {
-        val root = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
+        val root = FrameLayout(this).apply {
             setBackgroundColor(bg)
-            setPadding(dp(18), dp(18), dp(18), dp(16))
+            clipChildren = true
+        }
+        content.addView(
+            AnimatedWallpaperView(this, R.raw.home_wallpaper).apply { alpha = 0.44f },
+            FrameLayout.LayoutParams(-1, -1)
+        )
+        content.addView(
+            View(this).apply {
+                background = GradientDrawable(
+                    GradientDrawable.Orientation.TOP_BOTTOM,
+                    intArrayOf(
+                        0xE9000000.toInt(),
+                        0xA6000000.toInt(),
+                        0x92090014.toInt(),
+                        0xE8000000.toInt()
+                    )
+                )
+            },
+            FrameLayout.LayoutParams(-1, -1)
+        )
+        val content = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setBackgroundColor(Color.TRANSPARENT)
+            setPadding(dp(20), dp(22), dp(20), dp(16))
         }
 
         val brandRow = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
         }
-        val brand = text("BP", 15f, bg, true, true).apply {
-            gravity = Gravity.CENTER
-            background = rounded(accent, dp(11))
+        val brand = ImageView(this).apply {
+            setImageResource(R.drawable.ic_launcher)
+            scaleType = ImageView.ScaleType.FIT_CENTER
+            contentDescription = "BIRIRI PAINTS"
         }
-        brandRow.addView(brand, LinearLayout.LayoutParams(dp(42), dp(42)))
+        brandRow.addView(brand, LinearLayout.LayoutParams(dp(48), dp(48)))
         val brandTitle = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             setPadding(dp(10), 0, 0, 0)
-            addView(text("BIRIRI PAINTS", 13f, primaryText, true, true))
-            addView(text("ATELIÊ DIGITAL", 8f, muted, false, true))
+            addView(text("BIRIRI PAINTS", 14f, primaryText, true, true))
+            addView(text("ATELIÊ DIGITAL  /  ESTÚDIO DE ILUSTRAÇÃO", 7.5f, muted, false, true))
         }
         brandRow.addView(brandTitle, LinearLayout.LayoutParams(0, -2, 1f))
         brandRow.addView(iconButton("⋯", "Preferências") { showPreferencesDialog() },
             LinearLayout.LayoutParams(dp(42), dp(42)))
-        root.addView(brandRow)
+        content.addView(brandRow)
 
-        root.addView(text("Seu espaço de criação", 21f, primaryText, true, false).apply {
-            setPadding(0, dp(28), 0, dp(4))
+        content.addView(text("Seu ateliê digital.", 24f, primaryText, true, false).apply {
+            setPadding(0, dp(32), 0, dp(5))
         })
-        root.addView(text("Desenhe, experimente e continue de onde parou.", 11f, muted, false, false))
+        content.addView(text(
+            "Desenhe, experimente e continue de onde parou.",
+            12f, 0xFFD3CADF.toInt(), false, false
+        ))
 
         val createCard = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             gravity = Gravity.CENTER
-            background = rounded(selectedPanel, dp(16), accent, dp(1))
-            setPadding(dp(16), dp(16), dp(16), dp(16))
+            background = GradientDrawable(
+                GradientDrawable.Orientation.TL_BR,
+                intArrayOf(0xFF392252.toInt(), 0xFF21142F.toInt())
+            ).apply {
+                cornerRadius = dp(19).toFloat()
+                setStroke(dp(1), accent)
+            }
+            setPadding(dp(18), dp(14), dp(18), dp(14))
+            elevation = dp(4).toFloat()
             setOnClickListener { showNewProjectDialog() }
         }
-        createCard.addView(text("+", 28f, accentBright, true, false).apply {
+        val createIcon = StudioIconView(this, StudioIcon.ADD, accentBright)
+        createCard.addView(createIcon, LinearLayout.LayoutParams(dp(34), dp(34)).apply {
             gravity = Gravity.CENTER
         })
-        createCard.addView(text("NOVO DESENHO", 12f, primaryText, true, true).apply {
+        createCard.addView(text("Novo desenho", 15f, primaryText, true, false).apply {
             gravity = Gravity.CENTER
-            setPadding(0, dp(4), 0, 0)
+            setPadding(0, dp(5), 0, 0)
         })
-        createCard.addView(text("Canvas de ilustração • 1800 × 2400", 9f, muted, false, false).apply {
+        createCard.addView(text("Comece uma nova ilustração  ·  1800 × 2400", 9.5f, 0xFFD2C3E4.toInt(), false, false).apply {
             gravity = Gravity.CENTER
+            setPadding(0, dp(3), 0, 0)
         })
-        root.addView(createCard, LinearLayout.LayoutParams(-1, dp(112)).apply {
-            topMargin = dp(20)
+        content.addView(createCard, LinearLayout.LayoutParams(-1, dp(126)).apply {
+            topMargin = dp(22)
         })
 
-        root.addView(text("PROJETOS NO DISPOSITIVO", 9f, muted, true, true).apply {
-            setPadding(0, dp(24), 0, dp(8))
+        val projectsHeader = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            addView(text("SEUS PROJETOS", 9f, 0xFFE1D6F0.toInt(), true, true),
+                LinearLayout.LayoutParams(0, dp(30), 1f))
+            addView(text("${projectFiles.size} itens", 8f, muted, false, true))
+        }
+        content.addView(projectsHeader, LinearLayout.LayoutParams(-1, dp(36)).apply {
+            topMargin = dp(17)
         })
 
         val scroll = android.widget.ScrollView(this).apply {
@@ -315,17 +358,25 @@ class MainActivity : Activity() {
             val empty = LinearLayout(this).apply {
                 orientation = LinearLayout.VERTICAL
                 gravity = Gravity.CENTER
-                background = rounded(panel, dp(14), divider, dp(1))
-                setPadding(dp(18), dp(28), dp(18), dp(28))
-                addView(text("Nenhum projeto salvo ainda.", 12f, primaryText, true, false).apply {
+                background = rounded(Color.argb(164, 12, 8, 19), dp(15), Color.argb(145, 149, 101, 234), dp(1))
+                setPadding(dp(18), dp(22), dp(18), dp(22))
+                addView(StudioIconView(this@MainActivity, StudioIcon.LAYERS, 0xFFB99AE8.toInt()),
+                    LinearLayout.LayoutParams(dp(30), dp(30)).apply { gravity = Gravity.CENTER })
+                addView(text("Seu primeiro projeto começa aqui.", 12f, primaryText, true, false).apply {
                     gravity = Gravity.CENTER
+                    setPadding(0, dp(7), 0, 0)
                 })
-                addView(text("Crie um desenho para ele aparecer aqui.", 9f, muted, false, false).apply {
+                addView(text("Os desenhos ficam salvos neste dispositivo.", 9.5f, muted, false, false).apply {
                     gravity = Gravity.CENTER
-                    setPadding(0, dp(5), 0, 0)
+                    setPadding(0, dp(4), 0, 0)
                 })
+                addView(text("NOVO DESENHO", 8f, accentBright, true, true).apply {
+                    gravity = Gravity.CENTER
+                    setPadding(0, dp(10), 0, 0)
+                })
+                setOnClickListener { showNewProjectDialog() }
             }
-            projectList.addView(empty, LinearLayout.LayoutParams(-1, dp(112)))
+            projectList.addView(empty, LinearLayout.LayoutParams(-1, dp(150)))
         } else {
             projectFiles.forEach { file ->
                 val name = file.nameWithoutExtension.replace('_', ' ')
@@ -383,14 +434,15 @@ class MainActivity : Activity() {
             }
         }
         scroll.addView(projectList)
-        root.addView(scroll, LinearLayout.LayoutParams(-1, 0, 1f).apply {
+        content.addView(scroll, LinearLayout.LayoutParams(-1, 0, 1f).apply {
             topMargin = dp(4)
         })
 
-        root.addView(text("Projetos salvos localmente • sem conta obrigatória", 8f, muted, false, false).apply {
+        content.addView(text("BIRIRI PAINTS  •  PROJETOS LOCAIS", 8f, 0xFF9B8CAA.toInt(), false, true).apply {
             gravity = Gravity.CENTER
-            setPadding(0, dp(8), 0, 0)
+            setPadding(0, dp(10), 0, 0)
         })
+        root.addView(content, FrameLayout.LayoutParams(-1, -1))
         return root
     }
 
