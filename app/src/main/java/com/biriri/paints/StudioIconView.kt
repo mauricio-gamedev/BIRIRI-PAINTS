@@ -191,7 +191,7 @@ class StudioIconView(
                 path.cubicTo(7f, 17f, 11f, 19f, 16f, 18f)
                 canvas.drawPath(path, paint)
                 path.reset()
-                path.moveTo(right - if (reverse) 1f else -1f, 4.5f)
+                path.moveTo(right - (if (reverse) 1f else -1f), 4.5f)
                 path.lineTo(right, 8f)
                 path.lineTo(right - if (reverse) 1f else -1f, 11.5f)
                 canvas.drawPath(path, paint)
