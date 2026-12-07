@@ -232,3 +232,9 @@ The supplied ibisPaint screenshots show its dedicated Selection Layer, not a nor
 - Keep the work on this feature branch; do not merge to `main` without explicit approval.
 
 - Android CI now runs on pushes to `feat/**` as well as `main` and `fix/**`, so feature-branch commits can be validated without requiring a PR to `main`.
+
+- Expanded the floating tool rail to 72 dp, enlarged its icon samples to 30 dp, and increased tile height for easier selection.
+- Expanded the bottom action bar and moved Save and Export PNG out of the overflow menu into direct actions. The canvas remains full-frame beneath overlays.
+- Increased the custom vector icon stroke weight to 2 dp for improved legibility.
+- Static source review confirms the app still targets portrait, remains version 0.6.4 / versionCode 10, and retains all six brush presets with live previews and size/opacity controls.
+- No Android Actions run or build result has been returned for the current head yet; APK validity and device behavior remain unverified.
