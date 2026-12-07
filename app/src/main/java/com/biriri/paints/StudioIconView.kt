@@ -23,7 +23,7 @@ class StudioIconView(
     private val density = resources.displayMetrics.density
     private val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
         style = Paint.Style.STROKE
-        strokeWidth = 1.8f
+        strokeWidth = 2.0f
         strokeCap = Paint.Cap.ROUND
         strokeJoin = Paint.Join.ROUND
         color = tint
@@ -55,7 +55,7 @@ class StudioIconView(
         canvas.save()
         canvas.translate((width - side) / 2f, (height - side) / 2f)
         canvas.scale(scale, scale)
-        paint.strokeWidth = 1.8f
+        paint.strokeWidth = 2.0f
         paint.style = Paint.Style.STROKE
         path.reset()
 
