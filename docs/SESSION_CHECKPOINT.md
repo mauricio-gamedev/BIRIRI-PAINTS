@@ -230,3 +230,5 @@ The supplied ibisPaint screenshots show its dedicated Selection Layer, not a nor
 - GitHub Actions: `:app:testDebugUnitTest`, `:app:assembleDebug`, and persistent signing-certificate verification.
 - Physical Galaxy S21 FE validation: confirm the selection boundary is no longer visibly strobing or jagged at common canvas sizes; test brush previews and selection state; confirm gallery animation, memory use, and launch time after the wallpaper asset is integrated.
 - Keep the work on this feature branch; do not merge to `main` without explicit approval.
+
+- Android CI now runs on pushes to `feat/**` as well as `main` and `fix/**`, so feature-branch commits can be validated without requiring a PR to `main`.
