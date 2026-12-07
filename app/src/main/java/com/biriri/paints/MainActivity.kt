@@ -512,9 +512,9 @@ class MainActivity : Activity() {
             elevation = dp(12).toFloat()
         }
         toolSelectorContainer = rail
-        root.addView(rail, FrameLayout.LayoutParams(dp(62), -1, Gravity.END or Gravity.CENTER_VERTICAL).apply {
-            topMargin = dp(58)
-            bottomMargin = dp(64)
+        root.addView(rail, FrameLayout.LayoutParams(dp(72), -1, Gravity.END or Gravity.CENTER_VERTICAL).apply {
+            topMargin = dp(60)
+            bottomMargin = dp(72)
             rightMargin = dp(8)
         })
 
@@ -525,7 +525,7 @@ class MainActivity : Activity() {
             background = rounded(Color.argb(224, 13, 9, 20), dp(13), Color.argb(120, 149, 101, 234), dp(1))
         }
         toolRailToggle = railToggle
-        root.addView(railToggle, FrameLayout.LayoutParams(dp(43), dp(43), Gravity.END or Gravity.TOP).apply {
+        root.addView(railToggle, FrameLayout.LayoutParams(dp(46), dp(46), Gravity.END or Gravity.TOP).apply {
             rightMargin = dp(8)
             topMargin = dp(7)
         })
@@ -557,15 +557,15 @@ class MainActivity : Activity() {
         root.addView(dock, FrameLayout.LayoutParams(dockWidth, -2, Gravity.BOTTOM or Gravity.CENTER_HORIZONTAL).apply {
             leftMargin = dp(12)
             rightMargin = dp(12)
-            bottomMargin = dp(62)
+            bottomMargin = dp(70)
         })
 
         val bottomBar = buildBottomActionBar().apply {
             elevation = dp(9).toFloat()
         }
         val bottomWidth = minOf(dp(600), resources.displayMetrics.widthPixels - dp(24))
-        root.addView(bottomBar, FrameLayout.LayoutParams(bottomWidth, dp(52), Gravity.BOTTOM or Gravity.CENTER_HORIZONTAL).apply {
-            bottomMargin = dp(7)
+        root.addView(bottomBar, FrameLayout.LayoutParams(bottomWidth, dp(58), Gravity.BOTTOM or Gravity.CENTER_HORIZONTAL).apply {
+            bottomMargin = dp(8)
         })
 
         refreshToolButtons()
@@ -679,13 +679,13 @@ class MainActivity : Activity() {
             icon,
             if (selectedTool == tool) accentBright else 0xFFE7DFF0.toInt()
         )
-        tile.addView(iconView, LinearLayout.LayoutParams(dp(27), dp(27)))
-        tile.addView(text(name, 8f, if (selectedTool == tool) accentBright else 0xFFB7A9C7.toInt(), true, false).apply {
+        tile.addView(iconView, LinearLayout.LayoutParams(dp(30), dp(30)))
+        tile.addView(text(name, 8.8f, if (selectedTool == tool) accentBright else 0xFFB7A9C7.toInt(), true, false).apply {
             gravity = Gravity.CENTER
             maxLines = 1
-        }, LinearLayout.LayoutParams(-1, dp(19)))
-        rail.addView(tile, LinearLayout.LayoutParams(-1, dp(58)).apply {
-            bottomMargin = dp(5)
+        }, LinearLayout.LayoutParams(-1, dp(20)))
+        rail.addView(tile, LinearLayout.LayoutParams(-1, dp(62)).apply {
+            bottomMargin = dp(4)
         })
         toolButtons[tool] = iconView
     }
@@ -975,6 +975,10 @@ class MainActivity : Activity() {
             LinearLayout.LayoutParams(0, -1, 1f))
         bar.addView(bottomAction(StudioIcon.IMPORT, "Importar") { startImageImport() },
             LinearLayout.LayoutParams(0, -1, 1f))
+        bar.addView(bottomAction(StudioIcon.SAVE, "Salvar") { saveProject(silent = false) },
+            LinearLayout.LayoutParams(0, -1, 1f))
+        bar.addView(bottomAction(StudioIcon.EXPORT, "Exportar") { beginPngExport() },
+            LinearLayout.LayoutParams(0, -1, 1f))
         bar.addView(bottomAction(StudioIcon.MORE, "Mais") { showQuickActionsMenu(it) },
             LinearLayout.LayoutParams(0, -1, 1f))
         return bar
@@ -990,11 +994,11 @@ class MainActivity : Activity() {
             contentDescription = label
             setOnClickListener { action(it) }
             addView(StudioIconView(this@MainActivity, icon, accentBright),
-                LinearLayout.LayoutParams(dp(24), dp(24)))
-            addView(text(label, 8.5f, primaryText, true, false).apply {
+                LinearLayout.LayoutParams(dp(27), dp(27)))
+            addView(text(label, 9.2f, primaryText, true, false).apply {
                 gravity = Gravity.CENTER
                 maxLines = 1
-            }, LinearLayout.LayoutParams(-1, dp(15)))
+            }, LinearLayout.LayoutParams(-1, dp(16)))
         }
     }
 
