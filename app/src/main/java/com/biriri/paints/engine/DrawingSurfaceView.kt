@@ -1394,12 +1394,13 @@ class DrawingSurfaceView(
         if (path.isEmpty()) return
 
         val scale = documentScale().coerceAtLeast(0.0001f)
-        val dashPx = dp(7f)
-        val gapPx = dp(6f)
+        val dashPx = dp(6.5f)
+        val gapPx = dp(5.5f)
         val dash = dashPx / scale
         val gap = gapPx / scale
-        val travel = ((SystemClock.uptimeMillis() / 95f) % (dashPx + gapPx)) / scale
-        val strokeWidth = dp(1.45f) / scale
+        // Slower phase movement keeps the selection readable without a strobing effect.
+        val travel = ((SystemClock.uptimeMillis() / 220f) % (dashPx + gapPx)) / scale
+        val strokeWidth = dp(1.35f) / scale
 
         // A continuous contour keeps DashPathEffect phase stable around corners.
         // White is drawn first so the black segment remains legible on light/dark art.
@@ -1422,9 +1423,8 @@ class DrawingSurfaceView(
         canvas.drawPath(path, whitePaint)
         canvas.drawPath(path, blackPaint)
 
-        // 8–11 updates per second are enough for the marching effect and avoid
-        // the high-frequency redraw that made the previous outline appear to flicker.
-        postInvalidateDelayed(95L)
+        // About 4.5 updates per second gives a calmer marching-ants movement.
+        postInvalidateDelayed(220L)
     }
 
     /**
@@ -1437,7 +1437,10 @@ class DrawingSurfaceView(
         if (!selectionOutlineDirty && cached != null) return cached
 
         val source = layerBitmap(layer)
-        val sampleStep = 2
+        // Keep contour geometry pixel-accurate on regular phone-sized documents.
+        // Fall back to half resolution only for exceptionally large canvases.
+        val documentPixels = canvasWidth.toLong() * canvasHeight.toLong()
+        val sampleStep = if (documentPixels <= 4_500_000L) 1 else 2
         val sampleWidth = max(1, (canvasWidth + sampleStep - 1) / sampleStep)
         val sampleHeight = max(1, (canvasHeight + sampleStep - 1) / sampleStep)
         val preview = if (source.width == sampleWidth && source.height == sampleHeight) {
