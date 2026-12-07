@@ -9,6 +9,7 @@ on:
   pull_request:
     branches:
       - main
+      - "feat/**"
 
 jobs:
   build:
@@ -50,6 +51,14 @@ jobs:
               -dname "CN=Android Debug,O=Android,C=US"
           fi
           keytool -list -keystore "$HOME/.android/debug.keystore" -storepass android -alias androiddebugkey
+          EXPECTED_KEY_SHA256="215F42F5665151129A9FDB7B58FC40E1ECE491A6616D30D13FB67FC2CDEF0D8C"
+          ACTUAL_KEY_SHA256="$(keytool -exportcert -keystore "$HOME/.android/debug.keystore" -storepass android -alias androiddebugkey | openssl dgst -sha256 | awk '{print toupper($2)}')"
+          echo "Pinned signing certificate: $EXPECTED_KEY_SHA256"
+          echo "Restored signing certificate: $ACTUAL_KEY_SHA256"
+          test "$EXPECTED_KEY_SHA256" = "$ACTUAL_KEY_SHA256" || {
+            echo "ERROR: Persistent signing key is missing or has changed. Refusing to build an incompatible update."
+            exit 1
+          }
 
       - name: Install Android SDK packages
         run: sdkmanager "platforms;android-36" "build-tools;36.0.0"
@@ -61,6 +70,18 @@ jobs:
 
       - name: Run unit tests and assemble debug APK
         run: gradle --no-daemon :app:testDebugUnitTest :app:assembleDebug
+
+      - name: Verify APK signature matches persistent key
+        shell: bash
+        run: |
+          APK="app/build/outputs/apk/debug/app-debug.apk"
+          EXPECTED="$(keytool -exportcert -keystore "$HOME/.android/debug.keystore" -storepass android -alias androiddebugkey | openssl dgst -sha256 | awk '{print toupper($2)}')"
+          ACTUAL="$("$ANDROID_HOME/build-tools/36.0.0/apksigner" verify --print-certs "$APK" | awk -F': ' '/Signer #1 certificate SHA-256 digest:/ {gsub(":", "", $2); print toupper($2)}')"
+          echo "Expected signing certificate: $EXPECTED"
+          echo "APK signing certificate:      $ACTUAL"
+          test -n "$EXPECTED"
+          test -n "$ACTUAL"
+          test "$EXPECTED" = "$ACTUAL"
 
       - name: Upload debug APK
         if: success()
