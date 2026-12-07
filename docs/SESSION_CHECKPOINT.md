@@ -205,3 +205,28 @@ The supplied ibisPaint screenshots show its dedicated Selection Layer, not a nor
 - CI: unit tests, APK assembly, and pinned signing-certificate verification.
 - Device: draw selection with a non-blue chosen color and confirm blue overlay; switch to a regular layer and confirm marching ants; paint, change/clear the selection, and confirm previous strokes remain unchanged; hide/show selection; save/reopen; export and confirm no selection tint appears.
 - Version 0.6.3 / versionCode 9.
+
+## Expansion 0.6.4 — selection contour refinement and studio polish
+
+### Current branch
+- Branch: `feat/0.6.4-animated-studio-brush-library`
+- Application version remains 0.6.4 / versionCode 10. Do not increment until CI and device validation are complete.
+- Keep portrait orientation. `AndroidManifest.xml` explicitly pins `.MainActivity` to portrait; do not change it.
+
+### Implemented and committed
+- Selection contour sampling now uses document-pixel resolution for canvases up to 4.5 million pixels; exceptionally large documents retain half-resolution sampling to bound memory.
+- Marching-ants phase speed and redraw cadence were reduced to 220 ms to calm the flashing effect.
+- Brush dock contains six presets (Pen, Pencil, Soft Dip Pen, Felt Tip, Marker, Airbrush), each with a live-rendered stroke preview and selected-state indicator.
+- Brush size and opacity controls remain directly below the preset list; advanced controls remain expandable.
+- Selection contour refinement commit: `65ded95215c0994a3c16b93b8151e69a44522822`.
+
+### Sakura gallery wallpaper — not yet integrated
+- The supplied `BIRIRI-PAINTS-site.zip` includes `assets/wallpaper.gif` at 360×640 with 72 frames.
+- `AnimatedWallpaperView` currently searches `assets/wallpaper_parts/*.b64` and safely falls back to its generated sakura drawing when those assets are missing.
+- No complete, verified animation payload has been committed to `wallpaper_parts`; incomplete fragments were removed. Do not claim the supplied GIF is active until the complete asset is packaged and decoded successfully.
+- Keep the gallery's portrait layout, existing gradient overlay, and current BIRIRI visual identity.
+
+### Required validation before release
+- GitHub Actions: `:app:testDebugUnitTest`, `:app:assembleDebug`, and persistent signing-certificate verification.
+- Physical Galaxy S21 FE validation: confirm the selection boundary is no longer visibly strobing or jagged at common canvas sizes; test brush previews and selection state; confirm gallery animation, memory use, and launch time after the wallpaper asset is integrated.
+- Keep the work on this feature branch; do not merge to `main` without explicit approval.
